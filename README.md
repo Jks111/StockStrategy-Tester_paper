@@ -14,7 +14,7 @@ Double-click **Start QuantLab.cmd**, or run:
 
 Open <http://127.0.0.1:8765>. The server binds only to the loopback interface. Keep the terminal running; Ctrl+C stops it. To use another port: `run.py serve --port 8766 --open`.
 
-The project virtual environment is already prepared on this computer. Windows timezone data was copied from the locally installed runtime because sandboxed package downloads were unavailable. No API keys are required for sample data.
+The sample data runs without API keys.
 
 ## Install on another computer
 
@@ -115,7 +115,7 @@ TRADING212_DEMO_API_SECRET=your_demo_secret
 
 Use paper/demo credentials. The Trading 212 connector's hostname is fixed to `demo.trading212.com`; its only operations are account summary and positions. The Alpaca account read is fixed to `paper-api.alpaca.markets`. Alpaca market data uses its separate data API. Account responses are shown locally in the Replay tab.
 
-Historical Alpaca downloads paginate bars, request split adjustment, and use the exchange calendar for holidays and early closes. SIP requests end at least 16 minutes ago to accommodate delayed historical access; actual access depends on account entitlement. Latest IEX quote reads are incomplete exchange coverage, not consolidated real-time market data. The current UI refreshes research/job state automatically; it does **not** run an unattended trading or live quote strategy loop. Provider calls have timeouts and bounded retries; jobs run serially to limit API pressure.
+Historical Alpaca downloads paginate bars, request split adjustment, and use the exchange calendar for holidays and early closes. SIP requests end at least 16 minutes ago to accommodate delayed historical access; actual access depends on account entitlement. Latest IEX quote reads are incomplete exchange coverage, not consolidated real-time market data. The dashboard refreshes research and job status automatically. Selecting **Start automatic paper trading** starts the server-side Alpaca paper worker. It continues checking for trades while the server is running, even if you close the browser. Provider calls have timeouts and bounded retries; jobs run serially to limit API pressure.
 
 SEC fetches read recent submission metadata and non-derivative Form 4 transactions. The acceptance timestamp is the earliest assumed public availability; it does not model your scraper's delivery delay. Amendments are excluded rather than silently revising earlier decisions. The adapter does not yet archive every raw SEC response or fetch the complete historical submissions archive. For archival research, retain raw filings and model actual delivery timestamps.
 
