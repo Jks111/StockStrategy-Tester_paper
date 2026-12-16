@@ -91,6 +91,10 @@ class BrokerTests(unittest.TestCase):
 
 class BasketTests(unittest.TestCase):
     def test_one_share_buy_records_one_fill_across_fresh_workers(self):
+        self.equity = self.cash = "10000"
+        self.broker.quotes.side_effect = lambda symbols: {
+            "quotes": {"GPI": {"t": self.clock, "bp": 258.11, "ap": 258.12}}
+        }
         created = {}
         position = "0"
         poll_barrier = Barrier(2, timeout=5)
@@ -107,6 +111,7 @@ class BasketTests(unittest.TestCase):
 
         def submit(body):
             self.assertEqual(body["qty"], "1")
+            self.assertEqual((body["type"], body["limit_price"], body["time_in_force"]), ("limit", "258.12", "day"))
             self.assertNotIn("notional", body)
             self.assertEqual((body["symbol"], body["side"]), ("GPI", "buy"))
             created.update(body)
@@ -137,6 +142,7 @@ class BasketTests(unittest.TestCase):
             self.worker.one_share("GPI", "another-id", submit=True)
 
     def test_one_share_uncertain_acknowledgment_survives_restart_without_resubmitting(self):
+        self.equity = self.cash = "10000"
         def get(path):
             if path == "/positions/GPI" or path.startswith("/orders:"):
                 raise ProviderRequestError.http(404)

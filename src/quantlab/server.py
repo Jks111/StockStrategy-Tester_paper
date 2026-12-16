@@ -37,6 +37,7 @@ from .dataroma_forward import report as report_dataroma
 from .dataroma_strategy_forward import enroll as enroll_dataroma_strategies
 from .dataroma_strategy_forward import measure as measure_dataroma_strategies
 from .dataroma_strategy_forward import report as report_dataroma_strategies
+from .errors import PublicError, public_error
 from .factor_comparison import run_comparison
 from .instance import InstanceLock
 from .jobs import Service
@@ -53,6 +54,17 @@ from .worker_staging import staged_entries
 from .worker_staging import update as update_staged_entries
 
 UI = Path(__file__).parent / "ui"
+
+
+def legacy_snapshot(root, name):
+    """The dashboard accepts only a local snapshot file under the workspace's imports folder."""
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_ .-]{0,119}\.db", name, re.I):
+        raise PublicError("Enter a .db filename from var/imports without a directory.")
+    folder = root.resolve() / "imports"
+    path = folder / name
+    if folder.resolve() != folder or path.resolve() != path or not path.is_file():
+        raise PublicError("Choose an existing .db file in var/imports. Links are not supported.")
+    return import_legacy(path)
 
 
 class LocalServer(ThreadingHTTPServer):
@@ -95,7 +107,7 @@ class LocalServer(ThreadingHTTPServer):
     def worker_command(self, worker, body):
         with self.control_lock:
             if self.closing:
-                raise ValueError("QuantLab is shutting down")
+                raise PublicError("QuantLab is shutting down")
             worker.command(body)
 
     def server_close(self):
@@ -271,7 +283,7 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
                 elif path == "/api/spy-open-close/report":
                     dataset_id = q.get("dataset", [""])[0]
                     if not re.fullmatch(r"[a-f0-9]{16}", dataset_id):
-                        raise ValueError("Invalid SPY report dataset")
+                        raise PublicError("Invalid SPY report dataset")
                     report = store.root / "experiments" / "spy-open-close" / dataset_id / "report.json"
                     if report.is_file():
                         self.send(report.read_bytes(), mime="application/octet-stream",
@@ -338,7 +350,7 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
                 elif path == "/api/dataroma/asset":
                     symbol = q.get("symbol", [""])[0]
                     if not re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,14}", symbol):
-                        raise ValueError("Invalid ticker")
+                        raise PublicError("Invalid ticker")
                     broker = Broker()
                     try:
                         asset = broker.get("/assets/" + symbol)
@@ -375,15 +387,15 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
                     data = service.data(q["dataset"][0])
                     symbol = q["symbol"][0]
                     if symbol not in data:
-                        raise ValueError("Symbol not found")
+                        raise PublicError("Symbol not found")
                     limit = min(int(q.get("limit", ["1200"])[0]), 20000)
                     if limit < 1:
-                        raise ValueError("Invalid bar limit")
+                        raise PublicError("Invalid bar limit")
                     bars = data[symbol]
                     if "sessions" in q:
                         count = int(q["sessions"][0])
                         if count < 0:
-                            raise ValueError("Invalid session count")
+                            raise PublicError("Invalid session count")
                         if count:
                             sessions = sorted({bar.session for bar in bars})
                             cutoff = sessions[-min(count, len(sessions))]
@@ -426,10 +438,12 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
                         # Connect before the potentially expensive dashboard bootstrap.
                         content = content.replace(b"__DASHBOARD_TOKEN__", token.encode("ascii"))
                     self.send(content, mime=mimetypes.guess_type(name)[0] or "text/plain")
-            except (ValueError, KeyError, TypeError) as error:
-                self.send({"error": str(error)}, 400)
-            except Exception:
-                self.send({"error": "Request failed; check local server console"}, 500)
+            except Exception as error:
+                self.send_failure(error)
+
+        def send_failure(self, error):
+            status = 400 if isinstance(error, (ValueError, KeyError, TypeError)) else 500
+            self.send({"error": public_error(error)}, status)
 
         def do_POST(self):
             nonlocal research_task, dataroma_task, dataroma_measurement, dataroma_backtest, dataroma_strategy_measurement
@@ -441,7 +455,7 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
             try:
                 length = int(self.headers.get("Content-Length", "0"))
                 if not 0 < length <= 20_000_000:
-                    raise ValueError("Request must be under 20 MB")
+                    raise PublicError("Request must be under 20 MB")
                 body = json.loads(self.rfile.read(length))
                 path = urlparse(self.path).path
                 if path == "/api/dashboard/session":
@@ -567,7 +581,7 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
                     self.send({"task_id": service.task("sample", lambda: build_sample(store))}, 202)
                 elif path == "/api/import/bars":
                     if body.get("timeframe") not in ("1Day", "5Min", "1Min"):
-                        raise ValueError("Choose 1Day, 5Min or 1Min")
+                        raise PublicError("Choose 1Day, 5Min or 1Min")
                     data = store.save_bars(
                         parse_csv(body["text"]),
                         {
@@ -586,7 +600,7 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
                 elif path == "/api/import/insiders":
                     self.send({"added": store.put_events(parse_insider_csv(body["text"]))})
                 elif path == "/api/import/legacy":
-                    self.send({"added": store.put_events(import_legacy(body["path"]))})
+                    self.send({"added": store.put_events(legacy_snapshot(store.root, body["path"]))})
                 elif path == "/api/import/sec":
                     cik = str(int(body["cik"]))
                     limit = max(1, min(25, int(body.get("limit", 10))))
@@ -606,14 +620,14 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
                         or len(symbols) > 30
                         or any(not re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,14}", s) for s in symbols)
                     ):
-                        raise ValueError("Enter 1–30 valid ticker symbols")
+                        raise PublicError("Enter 1–30 valid ticker symbols")
                     start, end = body["start"], body["end"]
                     timeframe = body.get("timeframe", "1Day")
                     feed = body.get("feed", "sip")
                     from datetime import date
 
                     if date.fromisoformat(start) > date.fromisoformat(end):
-                        raise ValueError("Invalid dates")
+                        raise PublicError("Invalid dates")
 
                     def download():
                         data = Alpaca().history(symbols, start, end, timeframe, feed)
@@ -641,7 +655,7 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
                         or not 1 <= len(symbols) <= 30
                         or any(not re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,14}", s) for s in symbols)
                     ):
-                        raise ValueError("Invalid ticker list")
+                        raise PublicError("Invalid ticker list")
                     self.send(
                         {"task_id": service.task("IEX quotes", lambda: Alpaca().quotes(symbols))},
                         202,
@@ -666,10 +680,8 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
                     self.send(service.replay(body.get("spec"), body.get("advance", False)))
                 else:
                     self.send({"error": "Not found"}, 404)
-            except (ValueError, KeyError, TypeError) as error:
-                self.send({"error": str(error)}, 400)
             except Exception as error:
-                self.send({"error": str(error)[:300]}, 400)
+                self.send_failure(error)
 
     instance = InstanceLock(store.root)
     try:

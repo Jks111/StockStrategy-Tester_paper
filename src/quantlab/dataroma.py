@@ -15,6 +15,8 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+from .errors import PublicError
+
 SOURCE_URL = "https://www.dataroma.com/m/home.php"
 TABLES = {"ins": ("Date Filed", "Stock", "Total Value $", "Price $"),
           "ins_sum": ("Stock", "Count", "Total Amount $")}
@@ -74,14 +76,14 @@ class Homepage(HTMLParser):
 def stock(text):
     ticker, delimiter, name = text.partition(" - ")
     if not delimiter or not name or not re.fullmatch(r"[A-Z0-9][A-Z0-9.\-]{0,14}", ticker):
-        raise ValueError("Unexpected Dataroma stock field")
+        raise PublicError("Unexpected Dataroma stock field")
     return {"ticker": ticker, "company": name[:120], "source_url": "https://www.dataroma.com/m/stock.php?sym=" + quote(ticker)}
 
 
 def number(text):
     value = text.replace(",", "").removeprefix("$").strip()
     if not re.fullmatch(r"[0-9]{1,14}(?:\.[0-9]{1,4})?", value):
-        raise ValueError("Unexpected Dataroma amount field")
+        raise PublicError("Unexpected Dataroma amount field")
     return value
 
 
@@ -91,7 +93,7 @@ def parse(html, observed):
     for section, header in TABLES.items():
         rows = page.tables.get(section, [])
         if len(rows) < 2 or rows[0] != header or any(len(row) != len(header) for row in rows):
-            raise ValueError("Dataroma's insider lists were missing or their headers changed")
+            raise PublicError("Dataroma's insider lists were missing or their headers changed")
     today = observed.astimezone(ZoneInfo("America/New_York")).date()
     latest = []
     for filed, name, amount, price in page.tables["ins"][1:]:
@@ -102,7 +104,7 @@ def parse(html, observed):
             if day > today:
                 day = day.replace(year=day.year - 1)
         else:
-            raise ValueError("Unexpected Dataroma filing date")
+            raise PublicError("Unexpected Dataroma filing date")
         latest.append({**stock(name), "filed_date": day.isoformat(), "value_usd": number(amount), "price_usd": number(price)})
     quarter = [{**stock(name), "buy_count": int(number(count)), "value_usd": number(amount)}
                for name, count, amount in page.tables["ins_sum"][1:]]
@@ -133,17 +135,17 @@ def validate(value, companies):
         ticker, score, rationale = row["ticker"], row["score"], row["rationale"]
         if (ticker not in expected or ticker in seen or type(score) is not int or not 1 <= score <= 10
                 or not isinstance(rationale, str) or not 1 <= len(rationale.strip()) <= 200):
-            raise ValueError("Scoring returned an invalid rating")
+            raise PublicError("Scoring returned an invalid rating")
         seen.add(ticker)
     if seen != expected:
-        raise ValueError("Scoring did not return every company")
+        raise PublicError("Scoring did not return every company")
     return [{key: row[key] for key in RATING_FIELDS} for row in ratings]
 
 
 def score_companies(companies):
     codex = shutil.which("codex")
     if not codex:
-        raise ValueError("Codex CLI is missing. Install it and sign in with ChatGPT to score companies.")
+        raise PublicError("Codex CLI is missing. Install it and sign in with ChatGPT to score companies.")
     with tempfile.TemporaryDirectory(prefix="quantlab-dataroma-") as temp:
         folder = Path(temp)
         schema, output = folder / "ratings-schema.json", folder / "ratings.json"
@@ -157,9 +159,9 @@ def score_companies(companies):
             result = subprocess.run(command, input=prompt, encoding="utf-8", errors="replace",
                                     capture_output=True, timeout=180, check=False)
         except subprocess.TimeoutExpired:
-            raise ValueError("Scoring timed out. The Dataroma excerpt is saved; retry from the page.") from None
+            raise PublicError("Scoring timed out. The Dataroma excerpt is saved; retry from the page.") from None
         if result.returncode or not output.is_file():
-            raise ValueError("Codex scoring failed. Check the ChatGPT sign-in or model limits and retry.")
+            raise PublicError("Codex scoring failed. Check the ChatGPT sign-in or model limits and retry.")
         thread = next((json.loads(line).get("thread_id") for line in result.stdout.splitlines()
                        if line.startswith('{"type":"thread.started"')), None)
         return validate(json.loads(output.read_text(encoding="utf-8")), companies), thread
@@ -185,7 +187,7 @@ def refresh(root, progress):
     with urlopen(Request(SOURCE_URL, headers={"User-Agent": "QuantLab research collector/1.0"}), timeout=20) as response:
         html = response.read(2_000_001)
     if len(html) > 2_000_000:
-        raise ValueError("Dataroma homepage exceeded the expected size")
+        raise PublicError("Dataroma homepage exceeded the expected size")
     observed = datetime.now(UTC)
     data = parse(html.decode("utf-8"), observed)
     companies = summaries(data)

@@ -8,6 +8,7 @@ from itertools import groupby
 
 from .data.providers import NY, Alpaca
 from .domain import Context, History, instant, record
+from .errors import PublicError, public_error
 from .recent import BAR_INTERVAL
 from .strategies import definition, load
 
@@ -41,9 +42,9 @@ def configure(store, symbol, feed, start):
     if not 1 <= len(symbols) <= 30 or any(
         not re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,14}", t) for t in symbols
     ):
-        raise ValueError("Enter 1-30 valid US tickers separated by spaces or commas")
+        raise PublicError("Enter 1-30 valid US tickers separated by spaces or commas")
     if feed not in ("iex", "sip"):
-        raise ValueError("Choose the IEX or SIP feed")
+        raise PublicError("Choose the IEX or SIP feed")
     start = date.fromisoformat(start).isoformat()
     strategy = definition("opening_ema")
     initialize(store)
@@ -90,7 +91,7 @@ def run_once(store, *, as_of=None, history=None):
                 "SELECT * FROM paper_signal_configs ORDER BY version DESC LIMIT 1"
             ).fetchall()
     if not configs:
-        raise ValueError("Create an observation with paper-worker --configure first")
+        raise PublicError("Create an observation with paper-worker --configure first")
     cutoff = as_of or datetime.now(timezone.utc)
     if len(configs) == 1:
         return _observe(store, configs[0], cutoff, history)
@@ -99,7 +100,7 @@ def run_once(store, *, as_of=None, history=None):
         try:
             return _observe(store, config, cutoff, history)
         except ValueError as error:
-            return {"error": str(error), "symbol": config["symbol"]}
+            return {"error": public_error(error), "symbol": config["symbol"]}
 
     with ThreadPoolExecutor(max_workers=min(4, len(configs))) as pool:
         results = dict(zip((c["symbol"] for c in configs), pool.map(observe, configs)))

@@ -71,7 +71,9 @@ Buy and hold permits one filled entry per stock and paper account. A manual sale
 
 ## One-share paper order
 
-The explicit one-share command sends a market buy with a quantity of one during the regular US session and records it as Buy and hold. It requires a flat position in the ticker and no open or unresolved orders for that ticker. A fresh, valid IEX quote is required. The ask can estimate the cost. Alpaca reports the actual price with the fill. The Worker leaves open P/L blank until it observes a valid quote at or after the recorded entry.
+The explicit one-share command submits a **day limit buy** during the regular US session and records it as Buy and hold. It uses a fresh IEX ask rounded up to the next cent when needed. The price must fit the remaining $300 Buy and hold allocation, the shared capital budget, the cash reserve, and the per-order and ticker limits. A day limit can remain unfilled or expire.
+
+The command uses the reserve saved when paper monitoring last started in this workspace, with a 10% default. All broker positions must match the ledger, the requested ticker must be flat, and all open or unresolved orders must settle first. If the command reserves cash during an automatic check, the worker refreshes the budget before its next buy. Existing positions and pending orders are never canceled to make room for a manual purchase.
 
 ```powershell
 .\.venv\Scripts\python.exe run.py paper-share TICKER --request-id my-one-share-order --submit

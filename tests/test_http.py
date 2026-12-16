@@ -1,4 +1,5 @@
 import json
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -176,6 +177,54 @@ class HttpTests(unittest.TestCase):
             self.request("/api/sample", {})
         self.assertEqual(error.exception.code, 403)
         error.exception.close()
+
+    def test_legacy_import_is_limited_to_named_local_snapshots(self):
+        with self.request("/api/bootstrap") as response:
+            headers = {"X-Quantlab-Token": json.load(response)["token"]}
+        folder = self.store.root / "imports"
+        folder.mkdir(exist_ok=True)
+        snapshot = folder / "test snapshot.db"
+        db = sqlite3.connect(snapshot)
+        try:
+            with db:
+                db.execute("CREATE TABLE simulations(symbol,insider,snapshot_date,total_insider_shares,weighted_avg_price)")
+                db.execute("INSERT INTO simulations VALUES('QAA','Example','2026-01-02',8,20)")
+        finally:
+            db.close()
+        before = snapshot.read_bytes()
+        with self.request("/api/import/legacy", {"path": snapshot.name}, headers) as response:
+            self.assertEqual(json.load(response)["added"], 1)
+        self.assertEqual(snapshot.read_bytes(), before)
+        for value in (str(snapshot), "../test.db", "subfolder/test.db", "test.sqlite", "missing.db", None):
+            with self.subTest(value=value), self.assertRaises(urllib.error.HTTPError) as error:
+                self.request("/api/import/legacy", {"path": value}, headers)
+            with error.exception as response:
+                self.assertEqual(response.code, 400)
+                self.assertNotIn(str(folder), json.load(response)["error"])
+
+    def test_unexpected_error_text_stays_out_of_responses(self):
+        with self.request("/api/bootstrap") as response:
+            headers = {"X-Quantlab-Token": json.load(response)["token"]}
+        for method, path, body in (
+            ("overview", "/api/database", None),
+            ("put_events", "/api/import/insiders", {"text": ""}),
+        ):
+            with (
+                self.subTest(method=method),
+                patch.object(self.store, method, side_effect=OSError("private-file-name")),
+                self.assertLogs("quantlab.errors") as messages,
+                self.assertRaises(urllib.error.HTTPError) as error,
+            ):
+                self.request(path, body, headers)
+            with error.exception as response:
+                self.assertEqual(response.code, 500)
+                self.assertNotIn("private-file-name", json.load(response)["error"])
+            self.assertNotIn("private-file-name", str(messages.output))
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self.request("/api/bars?limit=invalid-private-number")
+        with error.exception as response:
+            self.assertEqual(response.code, 400)
+            self.assertNotIn("invalid-private-number", json.load(response)["error"])
 
     def test_research_refresh_reuses_an_active_task(self):
         finished = threading.Event()

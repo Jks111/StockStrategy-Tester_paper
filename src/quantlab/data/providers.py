@@ -14,6 +14,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from ..domain import Bar, InsiderEvent, instant
+from ..errors import PublicError
 from ..storage import ROOT, digest, now
 
 NY = ZoneInfo("America/New_York")
@@ -30,7 +31,7 @@ def credentials():
     return values
 
 
-class ProviderRequestError(ValueError):
+class ProviderRequestError(PublicError):
     def __init__(self, message, *, status=None, retryable=False):
         super().__init__(message)
         self.status = status
@@ -97,7 +98,7 @@ class Alpaca:
         env = credentials()
         key, secret = env.get("ALPACA_API_KEY"), env.get("ALPACA_API_SECRET")
         if not key or not secret:
-            raise ValueError("Add ALPACA_API_KEY and ALPACA_API_SECRET to the local .env file")
+            raise PublicError("Add ALPACA_API_KEY and ALPACA_API_SECRET to the local .env file")
         self.headers = {"APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": secret}
 
     def sip_trades(self, symbol, start, end):
@@ -118,15 +119,15 @@ class Alpaca:
             if not token:
                 return
             if token == params.get("page_token"):
-                raise ValueError("Alpaca repeated a trade page. Retry the backtest.")
+                raise PublicError("Alpaca repeated a trade page. Retry the backtest.")
             params["page_token"] = token
-        raise ValueError("SIP trade download exceeded 1,000 pages. Choose a shorter window.")
+        raise PublicError("SIP trade download exceeded 1,000 pages. Choose a shorter window.")
 
     def history(self, symbols, start, end, timeframe="1Day", feed="sip", *, cutoff=None,
                 premarket=False, adjustment="split"):
         if (timeframe not in ("1Day", "5Min", "1Min") or feed not in ("sip", "iex")
                 or adjustment not in ("raw", "split", "all")):
-            raise ValueError("Unsupported timeframe/feed")
+            raise PublicError("Unsupported timeframe/feed")
         completed_only = cutoff is not None
         if cutoff is None:
             cutoff = datetime.now(timezone.utc) - timedelta(minutes=16)
@@ -199,7 +200,7 @@ class Alpaca:
             if not page:
                 return bars
             time.sleep(0.35)
-        raise ValueError("Download exceeds pagination safety limit; split the date range")
+        raise PublicError("Download exceeds pagination safety limit; split the date range")
 
     def quotes(self, symbols):
         return request_json(
@@ -224,7 +225,7 @@ def parse_csv(text):
             "session_end",
         )
         if not all(k in row for k in required):
-            raise ValueError("CSV needs columns: " + ", ".join(required))
+            raise PublicError("CSV needs columns: " + ", ".join(required))
         bars.append(
             Bar(
                 row["symbol"].strip().upper(),
@@ -241,7 +242,7 @@ def parse_insider_csv(text):
     result = []
     for row in csv.DictReader(io.StringIO(text)):
         if not all(k in row for k in ("symbol", "insider", "transaction_date", "shares", "price")):
-            raise ValueError(
+            raise PublicError(
                 "Insider CSV needs symbol, insider, transaction_date, shares, price; add available_at for backtests"
             )
         available = instant(row["available_at"]).isoformat() if row.get("available_at") else None
@@ -268,7 +269,7 @@ def parse_insider_csv(text):
 
 def parse_form4(xml, accession, accepted_at, source="SEC EDGAR"):
     if len(xml) > 5_000_000 or "<!DOCTYPE" in xml or "<!ENTITY" in xml:
-        raise ValueError("Invalid or oversized Form 4 XML")
+        raise PublicError("Invalid or oversized Form 4 XML")
     root = ET.fromstring(xml)
 
     def value(node, path, default=""):
@@ -306,7 +307,7 @@ def fetch_form4(cik, limit=10):
     env = credentials()
     agent = env.get("SEC_USER_AGENT", "")
     if "@" not in agent or "example.com" in agent:
-        raise ValueError("Set SEC_USER_AGENT to your name and contact email in .env")
+        raise PublicError("Set SEC_USER_AGENT to your name and contact email in .env")
     cik = str(int(cik)).zfill(10)
     headers = {"User-Agent": agent, "Accept-Encoding": "identity"}
     recent = request_json(f"https://data.sec.gov/submissions/CIK{cik}.json", headers)["filings"][
@@ -352,9 +353,11 @@ def import_legacy(path):
 
     path = Path(path).resolve()
     if not path.is_file() or path.suffix != ".db":
-        raise ValueError("Choose an existing .db file")
+        raise PublicError("Choose an existing .db file")
     result = []
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as conn:
+        conn.execute("PRAGMA trusted_schema=OFF")
+        conn.execute("PRAGMA query_only=ON")
         conn.row_factory = sqlite3.Row
         for row in conn.execute("SELECT * FROM simulations"):
             data = dict(row)

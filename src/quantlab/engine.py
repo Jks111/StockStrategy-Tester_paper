@@ -11,6 +11,7 @@ from .analytics import annual_breakdown, summarize
 from .capital import CAPITAL_USD
 from .data.fx import usd_per_eur
 from .domain import Context, History, Position, Signal, instant
+from .errors import PublicError
 from .extended import OPEN_LIMIT_BPS, VENUES, trade_date
 from .features import atr
 from .storage import digest, now
@@ -45,101 +46,101 @@ def validate(spec, metadata):
             or spec.get("venue") != metadata.get("venue")
             or metadata.get("venue") not in VENUES
         ):
-            raise ValueError("Select the 23/5 mode and venue for this dataset.")
+            raise PublicError("Select the 23/5 mode and venue for this dataset.")
         if strategy["family"] != "overnight_sip" and strategy["id"] != "buy_hold":
-            raise ValueError("Choose a 23/5 strategy or Buy and hold for this dataset.")
+            raise PublicError("Choose a 23/5 strategy or Buy and hold for this dataset.")
     elif strategy["family"] == "overnight_sip" or spec.get("session_mode") == "23_5":
-        raise ValueError("This backtest requires a 23/5 SIP dataset.")
+        raise PublicError("This backtest requires a 23/5 SIP dataset.")
     if strategy["family"] == "quote_replay":
-        raise ValueError("Fast dollar exits require timestamped quotes. Use replay_day_quotes.py --strategy fast.")
+        raise PublicError("Fast dollar exits require timestamped quotes. Use scripts/replays/replay_day_quotes.py --strategy fast.")
     if strategy["timeframe"] not in ("any", metadata["timeframe"]):
-        raise ValueError(f"{strategy['name']} requires {strategy['timeframe']} data")
+        raise PublicError(f"{strategy['name']} requires {strategy['timeframe']} data")
     symbols = spec.get("symbols") or metadata["symbols"]
     if (
         not isinstance(symbols, list)
         or not symbols
         or any(s not in metadata["symbols"] for s in symbols)
     ):
-        raise ValueError("Select symbols present in the dataset")
+        raise PublicError("Select symbols present in the dataset")
     params = {**strategy["defaults"], **spec.get("params", {})}
     if any(k not in strategy["defaults"] for k in params):
-        raise ValueError("Unknown strategy parameter")
+        raise PublicError("Unknown strategy parameter")
     for k, v in params.items():
         if k == "target_rule":
             if v not in ("measured", "five_percent", "three_r"):
-                raise ValueError("Choose a measured move, 5% or 3R profit target")
+                raise PublicError("Choose a measured move, 5% or 3R profit target")
         elif k == "weekday":
             if v not in ("all", "friday", "weekdays"):
-                raise ValueError("Invalid weekday filter")
+                raise PublicError("Invalid weekday filter")
         elif k in ("allow_short", "require_box", "require_mobius", "moving_exits", "fixed_target", "confirm_bounce", "require_retest"):
             if not isinstance(v, bool):
-                raise ValueError(f"{k} must be true or false")
+                raise PublicError(f"{k} must be true or false")
         else:
             if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
-                raise ValueError("Parameters must be finite numbers")
+                raise PublicError("Parameters must be finite numbers")
             if k in ("lookback", "ema_length", "hold_bars", "event_days", "min_insiders") and (
                 int(v) != v or not 2 <= v <= 500
             ):
-                raise ValueError(f"{k} must be an integer from 2 to 500")
+                raise PublicError(f"{k} must be an integer from 2 to 500")
             if k == "min_r2" and not 0 <= v <= 1:
-                raise ValueError("R² must be between 0 and 1")
+                raise PublicError("R² must be between 0 and 1")
             if k == "min_target_cost_multiple" and v < 0:
-                raise ValueError("Minimum target-to-cost multiple must be nonnegative")
+                raise PublicError("Minimum target-to-cost multiple must be nonnegative")
             if k == "purchase_eur" and v < 0:
-                raise ValueError("Purchase amount must be nonnegative")
+                raise PublicError("Purchase amount must be nonnegative")
             if k == "stop_range_fraction" and not 0 < v <= 1:
-                raise ValueError("Stop range fraction must be above zero and at most one")
+                raise PublicError("Stop range fraction must be above zero and at most one")
             if (
                 k in ("atr_multiple", "target_multiple", "target_cash", "min_value")
                 and not 0 < v <= 10000000
             ):
-                raise ValueError(f"Invalid {k}")
+                raise PublicError(f"Invalid {k}")
             if k in ("entry_z", "exit_z") and not -10 <= v <= 10:
-                raise ValueError("Z scores must be between -10 and 10")
+                raise PublicError("Z scores must be between -10 and 10")
     timing = strategy["family"] == "spy_timing"
     hvd = strategy["id"] == "highest_volume_day"
     if hvd and (metadata.get("feed") != "sip" or any(s not in metadata.get("hvd", {}) for s in symbols)):
-        raise ValueError("Build a Highest Volume Day dataset in Stock backtest with the SIP feed.")
+        raise PublicError("Build a Highest Volume Day dataset in Stock backtest with the SIP feed.")
     if timing and symbols != ["SPY"]:
-        raise ValueError("The SPY open-to-close models require SPY as the only symbol")
+        raise PublicError("The SPY open-to-close models require SPY as the only symbol")
     scenario = HVD_COSTS if hvd else {}
     risk = {**DEFAULT_RISK, **scenario, **({"commission": FILL_FEE} if timing else {}), **spec.get("risk", {})}
     if any(k not in DEFAULT_RISK for k in risk):
-        raise ValueError("Unknown risk setting")
+        raise PublicError("Unknown risk setting")
     for k, v in risk.items():
         if k == "share_mode":
             if v not in ("whole", "fractional"):
-                raise ValueError("Share mode must be whole or fractional")
+                raise PublicError("Share mode must be whole or fractional")
             continue
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
-            raise ValueError("Risk settings must be finite numbers")
+            raise PublicError("Risk settings must be finite numbers")
     if not 100 <= risk["capital"] <= 1e9:
-        raise ValueError("Capital must be 100–1 billion")
+        raise PublicError("Capital must be 100–1 billion")
     if int(risk["max_positions"]) != risk["max_positions"] or not 1 <= risk["max_positions"] <= 100:
-        raise ValueError("Invalid position count")
+        raise PublicError("Invalid position count")
     if (
         not 0 < risk["position_fraction"] <= 1
         or not 0 < risk["risk_fraction"] <= 0.1
         or not 0 < risk["max_drawdown"] <= 1
     ):
-        raise ValueError("Invalid allocation, loss or drawdown limit")
+        raise PublicError("Invalid allocation, loss or drawdown limit")
     if any(not 0 <= risk[k] <= 1000 for k in ("spread_bps", "slippage_bps", "commission")):
-        raise ValueError("Invalid transaction costs")
+        raise PublicError("Invalid transaction costs")
     if not 0 <= risk["borrow_apr"] <= 1 or not 0 <= risk["risk_free"] <= 0.3:
-        raise ValueError("Invalid annual rate")
+        raise PublicError("Invalid annual rate")
     start = spec.get("start") or metadata["start"]
     if strategy["id"] == range_leaders.ID:
         if len(set(symbols)) < 3 or risk["max_positions"] < 3:
-            raise ValueError("Range leaders requires a multi-stock dataset and at least three positions.")
+            raise PublicError("Range leaders requires a multi-stock dataset and at least three positions.")
         if metadata.get("currency", "USD") != "USD":
-            raise ValueError("Range leaders requires US stocks priced in USD.")
+            raise PublicError("Range leaders requires US stocks priced in USD.")
     end = spec.get("end") or metadata["end"]
     from datetime import date
 
     if date.fromisoformat(start) > date.fromisoformat(end):
-        raise ValueError("Start must precede end")
+        raise PublicError("Start must precede end")
     if timing and start < "2024-01-01":
-        raise ValueError(
+        raise PublicError(
             "The frozen SPY models require an evaluation period starting in 2024 or later"
         )
     return {
@@ -165,16 +166,16 @@ def backtest(spec, metadata, all_bars, events, progress=lambda value: None, liqu
     if not any(
         spec["start"] <= b.session <= spec["end"] for series in bars.values() for b in series
     ):
-        raise ValueError("No bars in selected dates")
+        raise PublicError("No bars in selected dates")
     if "residual" in spec["strategy"] and "SPY" not in all_bars:
-        raise ValueError("Residual strategy requires SPY in the dataset")
+        raise PublicError("Residual strategy requires SPY in the dataset")
     synthetic = metadata["source"] == "synthetic"
     events = [e for e in events if (e.source == "synthetic") == synthetic]
     symbol_events = {s: [e for e in events if e.symbol == s] for s in bars}
     if definition(spec["strategy"])["family"] in ("insider", "combined") and not any(
         e.available_at and e.code == "P" and e.symbol in bars for e in events
     ):
-        raise ValueError(
+        raise PublicError(
             "No usable public code P purchases for these symbols. Unknown legacy availability is excluded."
         )
     interval = (
@@ -315,7 +316,7 @@ def backtest(spec, metadata, all_bars, events, progress=lambda value: None, liqu
         if purchase_eur:
             currency = metadata.get("currency", "USD")
             if currency not in ("EUR", "USD"):
-                raise ValueError("Euro purchase sizing requires USD or EUR bars")
+                raise PublicError("Euro purchase sizing requires USD or EUR bars")
             allocation = min(allocation, purchase_eur * (usd_per_eur(b.session) if currency == "USD" else 1))
         qty = min(
             allocation / fill,

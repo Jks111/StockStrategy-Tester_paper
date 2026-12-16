@@ -11,15 +11,27 @@ from quantlab.storage import ROOT, Store, now
 from quantlab.strategies import catalog
 
 
+def sample_plan():
+    selected, excluded = [], {}
+    for strategy in catalog():
+        if strategy["family"] == "overnight_sip":
+            excluded[strategy["id"]] = "Requires venue-specific 23/5 SIP bars."
+        elif strategy["id"] == "highest_volume_day":
+            excluded[strategy["id"]] = "Requires premarket volume and dated security data."
+        else:
+            selected.append(strategy)
+    return selected, excluded
+
+
 def main():
     store = Store()
-    service = Service(store)
+    service = Service(store, recover_runs=False)
     sample = {d["timeframe"]: d for d in store.datasets() if d["source"] == "synthetic"}
     if not {"1Day", "5Min"} <= sample.keys():
         raise SystemExit("Create both sample datasets first")
     identifiers = []
     started = time.monotonic()
-    sample_strategies = [s for s in catalog() if s["id"] != "highest_volume_day"]
+    sample_strategies, excluded = sample_plan()
     for strategy in sample_strategies:
         d = sample["5Min" if strategy["timeframe"] == "5Min" else "1Day"]
         timing = strategy["family"] == "spy_timing"
@@ -62,7 +74,7 @@ def main():
         "created": now(),
         "data": "SYNTHETIC SOFTWARE VERIFICATION, NOT STRATEGY EVIDENCE",
         "modules": len(sample_strategies),
-        "excluded": {"highest_volume_day": "Requires consolidated premarket volume and dated security data."},
+        "excluded": excluded,
         "sweep_variants": batch["count"],
         "runs": len(rows),
         "complete": len(rows) - len(failed),

@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from threading import Event, Lock, Thread
 
 from . import paper_worker
+from .errors import PublicError, public_error
 
 
 class WorkerControl:
@@ -58,7 +59,7 @@ class WorkerControl:
                 self.stop_event.set()
                 return
             if self.thread and self.thread.is_alive():
-                raise ValueError(
+                raise PublicError(
                     "Stop the dashboard worker and wait for the current check to finish first."
                 )
             if action == "configure":
@@ -66,7 +67,7 @@ class WorkerControl:
                 self.message = "Watchlist saved"
                 return
             if action not in ("once", "start"):
-                raise ValueError("Unknown worker action")
+                raise PublicError("Unknown worker action")
             self.stop_event.clear()
             self.message = "Checking completed bars"
             self.thread = Thread(target=self._run, args=(action == "start",), daemon=True)
@@ -85,7 +86,7 @@ class WorkerControl:
                 if errors:
                     message += " · " + " / ".join(errors)
             except Exception as error:
-                message = str(error)
+                message = public_error(error)
                 repeat = False
             with self.lock:
                 self.message = message

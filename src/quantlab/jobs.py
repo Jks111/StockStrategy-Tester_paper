@@ -6,6 +6,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 from .engine import DEFAULT_RISK, backtest, validate
+from .errors import PublicError, public_error
 from .fast_quote_backtest import replay as replay_fast_quotes
 from .portfolio import backtest_portfolio
 from .recent import (
@@ -75,7 +76,7 @@ class Service:
         holdout = self.holdout(meta)
         if raw.get("split") == "final_holdout":
             if holdout["final_run"]:
-                raise ValueError(
+                raise PublicError(
                     "Final holdout already used for this dataset; use a new future dataset"
                 )
             return validate({**raw, "start": holdout["start"], "end": meta["end"]}, meta)
@@ -89,11 +90,11 @@ class Service:
                 }
             )
             if not dates:
-                raise ValueError("Dataset needs more sessions before its reserved holdout")
+                raise PublicError("Dataset needs more sessions before its reserved holdout")
             raw = {**raw, "end": dates[-1]}
         spec = validate(raw, meta)
         if spec["end"] >= holdout["start"]:
-            raise ValueError(
+            raise PublicError(
                 f"Dates from {holdout['start']} are reserved for one final holdout evaluation"
             )
         return spec
@@ -116,7 +117,7 @@ class Service:
             store.update_run(run_id, "complete", 1, "", result["metrics"])
             return result
         except Exception as error:
-            store.update_run(run_id, "failed", 0, str(error)[:400])
+            store.update_run(run_id, "failed", 0, public_error(error))
             if raise_errors:
                 raise
 
@@ -132,10 +133,10 @@ class Service:
         symbols, strategies, period, feed = selection(raw)
         venue = session_venue(raw, feed)
         if study and venue:
-            raise ValueError("Use Stock backtest for 23/5 venue replay.")
+            raise PublicError("Use Stock backtest for 23/5 venue replay.")
         mode = raw.get("mode", "standard")
         if mode not in ("standard", "deep"):
-            raise ValueError("Choose a standard or deep stock backtest")
+            raise PublicError("Choose a standard or deep stock backtest")
         windows = list(range(1, 51, 7)) if mode == "deep" else [0]
         if mode == "deep":
             period = "1w"
@@ -188,7 +189,7 @@ class Service:
                         run_id = self.store.create_run(baseline, batch_id)
                         result = self.run_one(run_id, raise_errors=True)
                         if not result["trades"]:
-                            raise ValueError("Too few bars to enter and close the reference")
+                            raise PublicError("Too few bars to enter and close the reference")
                         references[key] = {
                             "symbol": symbol,
                             "run_id": run_id,
@@ -197,7 +198,7 @@ class Service:
                         if single_stock:
                             references[key].update(start=spec["start"], end=spec["end"], trades=result["metrics"]["trades"])
                     except Exception as error:
-                        references[key] = {"symbol": symbol, "message": str(error)[:400]}
+                        references[key] = {"symbol": symbol, "message": public_error(error)}
                 return references[key]
 
             for (window, days_ago), symbol, strategy in itertools.product(
@@ -274,7 +275,7 @@ class Service:
                         bottom_trades=losers[:5],
                     )
                 except Exception as error:
-                    outcome.update(status="failed", message=str(error)[:400])
+                    outcome.update(status="failed", message=public_error(error))
                 finally:
                     report_progress(len(outcomes))
             report = {
@@ -309,18 +310,18 @@ class Service:
     def submit_portfolio(self, raw):
         components = raw.get("components")
         if not isinstance(components, list) or not 2 <= len(components) <= 5:
-            raise ValueError("Choose 2–5 strategy allocations")
+            raise PublicError("Choose 2–5 strategy allocations")
         capital = float(raw.get("capital", DEFAULT_RISK["capital"]))
         weights = [float(c["weight"]) for c in components]
         if not math.isfinite(capital) or not 200 <= capital <= 1e9:
-            raise ValueError("Portfolio capital must be between $200 and $1 billion")
+            raise PublicError("Portfolio capital must be between $200 and $1 billion")
         if any(not math.isfinite(w) or w <= 0 for w in weights) or abs(sum(weights) - 1) > 1e-8:
-            raise ValueError("Positive allocation weights must total 100%")
+            raise PublicError("Positive allocation weights must total 100%")
         prepared = []
         for c, weight in zip(components, weights):
             child = c["spec"]
             if child.get("split", "exploratory") != "exploratory":
-                raise ValueError("Combined testing currently supports exploratory dates only")
+                raise PublicError("Combined testing currently supports exploratory dates only")
             child = self.prepare(
                 {**child, "risk": {**child.get("risk", {}), "capital": capital * weight}}
             )
@@ -329,7 +330,7 @@ class Service:
         if any(
             any(c["spec"][k] != first[k] for k in ("dataset", "start", "end")) for c in prepared
         ):
-            raise ValueError("All allocations must use the same dataset and date range")
+            raise PublicError("All allocations must use the same dataset and date range")
         spec = {
             **first,
             "strategy": "portfolio",
@@ -345,16 +346,16 @@ class Service:
 
     def batch(self, raw, grid):
         if raw.get("split") == "final_holdout":
-            raise ValueError("Final holdout allows only one frozen strategy, not a sweep")
+            raise PublicError("Final holdout allows only one frozen strategy, not a sweep")
         if not isinstance(grid, dict) or any(
             not isinstance(v, list) or not v for v in grid.values()
         ):
-            raise ValueError("Grid must map parameters to nonempty lists")
+            raise PublicError("Grid must map parameters to nonempty lists")
         count = 1
         for v in grid.values():
             count *= len(v)
         if count > 500:
-            raise ValueError("Maximum 500 variants per batch")
+            raise PublicError("Maximum 500 variants per batch")
         specs = []
         for combination in itertools.product(*grid.values()):
             params = {**raw.get("params", {}), **dict(zip(grid, combination))}
@@ -380,10 +381,10 @@ class Service:
     def walk_forward(self, raw):
         spec = self.prepare(raw)
         if spec["split"] == "final_holdout":
-            raise ValueError("Walk-forward cannot access final holdout")
+            raise PublicError("Walk-forward cannot access final holdout")
         dates = self.evaluation_dates(spec)
         if len(dates) < 60:
-            raise ValueError("Walk-forward needs at least 60 sessions")
+            raise PublicError("Walk-forward needs at least 60 sessions")
         # Fixed parameters, no refitting or hidden winner selection. Nonoverlapping evaluation windows.
         batch_id = "wf-" + uuid.uuid4().hex[:9]
         runs = []
@@ -429,7 +430,7 @@ class Service:
                     self.tasks[task_id].update(status="complete", result=result)
             except Exception as error:
                 with self.lock:
-                    self.tasks[task_id].update(status="failed", error=str(error)[:400])
+                    self.tasks[task_id].update(status="failed", error=public_error(error))
 
         self.pool.submit(work)
         return task_id
@@ -445,10 +446,10 @@ class Service:
         if raw:
             spec = self.prepare(raw)
             if spec["split"] == "final_holdout":
-                raise ValueError("Replay cannot access final holdout")
+                raise PublicError("Replay cannot access final holdout")
             dates = self.evaluation_dates(spec)
             if not dates:
-                raise ValueError("No bars for the selected symbols and dates")
+                raise PublicError("No bars for the selected symbols and dates")
             state = {"spec": spec, "dates": dates, "index": -1, "result": None}
         if not state:
             return None

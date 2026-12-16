@@ -9,7 +9,7 @@ import urllib.error
 import urllib.request
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
-from decimal import ROUND_DOWN
+from decimal import ROUND_DOWN, ROUND_UP
 from decimal import Decimal as D
 from http.client import HTTPException
 from threading import Event, Lock, Thread
@@ -20,6 +20,7 @@ from .calendars import schedule, sessions
 from .capital import CAPITAL_USD
 from .data.providers import NY, Alpaca, ProviderRequestError, _RejectRedirects, request_json
 from .domain import Context, instant
+from .errors import PublicError, public_error
 from .features import atr, ema, zscore
 
 # Old saved replays import these names from paper_basket.
@@ -164,6 +165,42 @@ def strategy_sizing(funds, ticker_exposure, strategy, used, picks, *, ask=None, 
     return sizing
 
 
+def manual_buy_limit(account, reserve, rows, positions, ask):
+    """Reconcile the whole account before committing cash for one share."""
+    shares = defaultdict(D)
+    prices = {}
+    for row in rows:
+        if row["status"] not in DONE:
+            raise ValueError("Wait for the pending order in the Worker ledger to settle")
+        key = row["strategy"], row["symbol"]
+        qty = D(row["qty"])
+        if row["side"] == "buy" and qty:
+            prices[key] = D(row["avg"])
+        shares[key] += qty if row["side"] == "buy" else -qty
+
+    owned = defaultdict(D)
+    invested = manual = D(0)
+    for key, qty in shares.items():
+        if not qty:
+            continue
+        if qty < 0 or prices.get(key, D(0)) <= 0:
+            raise ValueError("Reconcile paper holdings and fill prices before buying")
+        owned[key[1]] += qty
+        invested += qty * prices[key]
+        if key[0] == BUY_HOLD:
+            manual += qty * prices[key]
+    actual = {p["symbol"]: D(p["qty"]) for p in positions}
+    if owned != actual:
+        raise ValueError("Reconcile broker positions with the Worker ledger before buying")
+    funds = shared_budget(account, reserve, invested)
+    sizing = strategy_sizing(funds, D(0), BUY_HOLD, manual, {})
+    price = ask.quantize(CENT, rounding=ROUND_UP)
+    if not funds["minimum_order"] <= price <= sizing["budget"]:
+        raise ValueError("One share exceeds the available budget or falls below the minimum "
+                         f"(available ${sizing['budget']:.2f}, cash reserve {reserve}%)")
+    return price
+
+
 class OrderRejected(ValueError):
     """Alpaca explicitly rejected the request."""
 
@@ -286,6 +323,10 @@ class PaperBasket:
             db.execute("""CREATE TABLE IF NOT EXISTS paper_basket_orders (
                 cid TEXT PRIMARY KEY, account TEXT, strategy TEXT, symbol TEXT, day TEXT,
                 side TEXT, status TEXT, qty TEXT, avg TEXT, distance REAL, reason TEXT)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS paper_budget (
+                id INTEGER PRIMARY KEY CHECK(id=1), reserve INTEGER NOT NULL CHECK(reserve BETWEEN 10 AND 90),
+                manual_revision INTEGER NOT NULL)""")
+            db.execute("INSERT OR IGNORE INTO paper_budget VALUES (1, ?, 0)", (DEFAULT_RESERVE,))
             db.execute("""CREATE TABLE IF NOT EXISTS paper_basket_trails
                 (cid TEXT PRIMARY KEY, stop REAL NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS paper_external_sales
@@ -562,16 +603,18 @@ class PaperBasket:
                 self.stop.set()
                 return
             if body["action"] != "start" or self.thread and self.thread.is_alive():
-                raise ValueError("A paper session is already running or the action is invalid")
+                raise PublicError("A paper session is already running or the action is invalid")
             reserve = int(body.get("reserve", DEFAULT_RESERVE))
             if not DEFAULT_RESERVE <= reserve <= 90:
-                raise ValueError("Choose a cash reserve between 10% and 90%")
+                raise PublicError("Choose a cash reserve between 10% and 90%")
             if body.get("day_strategies"):
                 raise ValueError("Intraday strategies have been retired from the worker")
             pairs = self.accept_research_pairs(body.get("research_pairs", []))
             only = body.get("research_only", False)
             if not isinstance(only, bool) or (only and not pairs):
                 raise ValueError("Select staged entries for a research-only paper session")
+            with self.store.connect() as db:
+                db.execute("UPDATE paper_budget SET reserve=? WHERE id=1", (reserve,))
             self.research_pairs = pairs
             self.research_only = only
             self.cache.clear()
@@ -632,10 +675,10 @@ class PaperBasket:
                             asset = broker.get("/assets/" + symbol)
                         except ProviderRequestError as error:
                             if error.status == 404:
-                                raise ValueError(f"{symbol} is unavailable for trading on Alpaca Paper") from None
+                                raise PublicError(f"{symbol} is unavailable for trading on Alpaca Paper") from None
                             raise
                         if asset.get("status") != "active" or asset.get("tradable") is not True:
-                            raise ValueError(f"{symbol} is unavailable for trading on Alpaca Paper")
+                            raise PublicError(f"{symbol} is unavailable for trading on Alpaca Paper")
                     staged_symbols = []
                     self.message = self.cycle(broker)
                 except ProviderRequestError as error:
@@ -654,8 +697,9 @@ class PaperBasket:
                 if stopping:
                     break
         except Exception as error:
-            self.message = f"Monitoring stopped: {error}"
-            self.set_entry_gate("error", str(error))
+            detail = public_error(error)
+            self.message = f"Monitoring stopped: {detail}"
+            self.set_entry_gate("error", detail)
             self.note(self.message)
         else:
             self.message = "Stopped"
@@ -788,7 +832,7 @@ class PaperBasket:
             if not submit:
                 raise ValueError("No matching one-share paper order in this workspace")
             if account.get("trading_blocked") or account.get("account_blocked"):
-                raise ValueError("Alpaca paper account is blocked")
+                raise PublicError("Alpaca paper account is blocked")
             asset = broker.get("/assets/" + symbol)
             if asset.get("class") != "us_equity" or asset.get("status") != "active" or not asset.get("tradable"):
                 raise ValueError(f"{symbol} is unavailable as a US stock on Alpaca Paper")
@@ -796,41 +840,57 @@ class PaperBasket:
             clock = broker.get("/clock")
             if not clock.get("is_open"):
                 raise ValueError("One-share paper orders require an open US regular session")
-            if self.symbol_position(broker, symbol) or broker.get(f"/orders?status=open&symbols={symbol}&limit=1"):
+            if self.symbol_position(broker, symbol):
                 raise ValueError(f"{symbol} already has a position or open order on Alpaca Paper")
+            if broker.get("/orders?status=open&limit=1") != []:
+                raise ValueError("Wait for open paper orders to settle before buying one share")
+            positions = broker.get("/positions")
+            if not isinstance(positions, list):
+                raise ValueError("Broker positions are unavailable. Retry after reconciliation.")
+            # The first account read identifies the request. Refresh cash after looking
+            # up positions so a fill during those calls cannot leave a stale balance.
+            account = broker.get("/account")
+            if account["id"] != self.account_id or account.get("trading_blocked") or account.get("account_blocked"):
+                raise ValueError("Paper account changed or became blocked. Recheck the account.")
             now = instant(clock["timestamp"]).astimezone(NY)
             session = now.date().isoformat()
             opening, closing = schedule("XNYS", now.year)[session]
             response = broker.quotes([symbol])
             quotes = response.get("quotes") if isinstance(response, dict) else None
             raw = quotes.get(symbol) if isinstance(quotes, dict) else None
-            _, _, _, expires = quote_values(raw, now, clock_start)
+            _, ask, _, expires = quote_values(raw, now, clock_start)
             deadline = min(
                 expires, submission_deadline(BUY_HOLD, "buy", opening, closing, now, clock_start)
             )
             reason = "Requested one-share paper buy"
             with self.store.connect() as db:
                 db.execute("BEGIN IMMEDIATE")
-                prior = db.execute(
-                    "SELECT cid,status,qty,side FROM paper_basket_orders WHERE account=? AND symbol=?",
-                    (self.account_id, symbol),
+                rows = db.execute(
+                    "SELECT * FROM paper_basket_orders WHERE account=? ORDER BY rowid",
+                    (self.account_id,),
                 ).fetchall()
+                prior = [r for r in rows if r["symbol"] == symbol]
                 if any(row["cid"] == cid for row in prior):
                     return {"client_order_id": cid, "symbol": symbol, "status": "already_recorded"}
                 shares = sum((D(row["qty"]) * (1 if row["side"] == "buy" else -1) for row in prior), D(0))
                 if shares or any(row["status"] not in DONE for row in prior):
                     raise ValueError(f"{symbol} already has a position or pending order in the Worker ledger")
+                reserve = max(self.reserve, db.execute("SELECT reserve FROM paper_budget WHERE id=1").fetchone()[0])
+                price = manual_buy_limit(account, reserve, rows, positions, ask)
+                amount = {"qty": "1", "limit_price": str(price)}
+                db.execute("UPDATE paper_budget SET manual_revision=manual_revision+1 WHERE id=1")
                 # Persist the client ID before calling Alpaca. A restart can only look up this intent.
                 db.execute(
                     "INSERT INTO paper_basket_orders VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                     (cid, self.account_id, BUY_HOLD, symbol, session, "buy", "intent", "0", "0", 0, reason),
                 )
-                self.journal("intent", reason, BUY_HOLD, symbol, db=db, order_id=cid, side="buy", qty="1")
+                self.journal("intent", reason, BUY_HOLD, symbol, db=db, order_id=cid, side="buy",
+                             reserve_pct=reserve, **amount)
             if monotonic() >= deadline:
                 self.retire_unsent(cid)
                 return {"client_order_id": cid, "symbol": symbol, "status": "canceled", "detail": UNSENT}
             try:
-                self.send_order(broker, cid, BUY_HOLD, symbol, "buy", reason, {"qty": "1"})
+                self.send_order(broker, cid, BUY_HOLD, symbol, "buy", reason, amount)
             except OrderRejected as error:
                 return {"client_order_id": cid, "symbol": symbol, "status": "rejected", "detail": str(error)}
             except OrderUnconfirmed as error:
@@ -1016,7 +1076,7 @@ class PaperBasket:
         try:
             result = self._check(broker)
         except Exception as error:
-            self.trace.finish(str(error), failed=True)
+            self.trace.finish(public_error(error), failed=True)
             raise
         self.trace.finish(result)
         return result
@@ -1030,6 +1090,8 @@ class PaperBasket:
         self.set_entry_gate("checking", "Checking the paper account and reconciling orders")
         self.note("Reconciling paper account and order fills")
         self.trace.step("account", "Reading Alpaca balance")
+        with self.store.connect() as db:
+            revision = db.execute("SELECT manual_revision FROM paper_budget WHERE id=1").fetchone()[0]
         acct = broker.get("/account")
         preset, combinations = self.entry_plan()
         entry_pairs = set(combinations)
@@ -1120,7 +1182,7 @@ class PaperBasket:
         with self.lock:
             self.market = {k: clock.get(k) for k in ("timestamp", "is_open", "next_open", "next_close")}
         if acct.get("trading_blocked") or acct.get("account_blocked"):
-            raise ValueError("Alpaca paper account is blocked")
+            raise PublicError("Alpaca paper account is blocked")
         open_orders = broker.get("/orders?status=open&limit=500")
         self.trace.detail("Market open" if clock["is_open"] else "Market closed")
         unsafe_pending = unsafe_pending or any(
@@ -1689,6 +1751,13 @@ class PaperBasket:
                     identity += f"/retry-{failures}"
             cid = "ql-" + hashlib.sha256(identity.encode()).hexdigest()[:32]
             with self.store.connect() as db:
+                if side == "buy":
+                    # The CLI can reserve cash in another process between this check's
+                    # balance read and automatic order insertion. Serialize both claims.
+                    db.execute("BEGIN IMMEDIATE")
+                    if db.execute("SELECT manual_revision FROM paper_budget WHERE id=1").fetchone()[0] != revision:
+                        db.rollback()
+                        return wait("orders", "Manual order changed the budget. Rechecking before buying.")
                 inserted = db.execute(
                     "INSERT OR IGNORE INTO paper_basket_orders VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                     (

@@ -175,7 +175,7 @@ DEFINITIONS = [
             "atr_multiple": 2.0,
             "allow_short": False,
         },
-        "Public purchase gates the opening EMA signal; long only.",
+        "A public purchase gates the opening EMA signal. Simulated shorts are optional and off by default.",
     ),
     (
         "profit_target",

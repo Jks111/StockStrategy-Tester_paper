@@ -368,6 +368,87 @@ class OrderSafetyTests(unittest.TestCase):
             self.cycle()
         self.assertFalse(self.sent)
 
+    def request_share(self):
+        return PaperBasket(self.store, broker=lambda: self.broker).one_share("GPI", "once", submit=True)
+
+    def test_manual_order_uses_saved_reserve_and_does_not_consume_blocked_id(self):
+        with patch("quantlab.paper_basket.Thread"):
+            self.worker.command({"action": "start", "reserve": 85})
+        with self.assertRaisesRegex(ValueError, "reserve 85%"):
+            self.request_share()
+        self.assertFalse(self.sent)
+        with patch("quantlab.paper_basket.Thread"):
+            PaperBasket(self.store).command({"action": "start", "reserve": 10})
+        self.assertEqual(self.request_share()["status"], "submitted")
+        self.assertEqual(self.sent[0]["limit_price"], "90.01")
+
+    def test_manual_order_counts_invested_at_cost_and_remaining_manual_budget(self):
+        self.seed("AMZN", ADAPTIVE, "89.1")
+        with self.assertRaisesRegex(ValueError, "available .90.00"):
+            self.request_share()
+        self.assertFalse(self.sent)
+
+    def test_manual_order_counts_existing_buy_hold_and_partial_sale(self):
+        self.seed("AMZN", "buy_hold", "3")
+        with self.assertRaisesRegex(ValueError, "available .0.00"):
+            self.request_share()
+        with self.store.connect() as db:
+            db.execute("INSERT INTO paper_basket_orders VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                       ("sell", "test", "buy_hold", "AMZN", "2026-12-15", "sell",
+                        "canceled", "1", "70", 0, "partial sale"))
+        self.positions["AMZN"] = "2"
+        self.assertEqual(self.request_share()["status"], "submitted")
+        self.assertEqual(len(self.sent), 1)
+
+    def test_manual_order_blocks_open_unconfirmed_or_unreconciled_positions(self):
+        self.open_orders = [{"symbol": "MSFT", "side": "buy"}]
+        with self.assertRaisesRegex(ValueError, "open paper orders"):
+            self.request_share()
+        self.open_orders = []
+        self.positions["AMZN"] = "1"
+        with self.assertRaisesRegex(ValueError, "Reconcile"):
+            self.request_share()
+        self.seed("MSFT", ADAPTIVE, "0", "intent")
+        with self.assertRaisesRegex(ValueError, "pending order"):
+            self.request_share()
+        self.assertFalse(self.sent)
+
+    def test_manual_order_cannot_exceed_ten_percent_or_manual_cap(self):
+        self.broker.get.side_effect = lambda path: (
+            dict(id="test", equity="900", cash="900") if path == "/account" else self.get(path)
+        )
+        with self.assertRaisesRegex(ValueError, "available .90.00"):
+            self.request_share()
+        self.broker.get.side_effect = self.get
+        self.broker.quotes.side_effect = lambda names: {
+            "quotes": {"GPI": {"bp": 300, "ap": 300.01, "t": self.clock}}
+        }
+        with self.assertRaisesRegex(ValueError, "available .300.00"):
+            self.request_share()
+        self.assertFalse(self.sent)
+
+    def test_manual_order_rechecks_cash_after_position_lookup(self):
+        balances = iter(["10000", "1090.01"])
+        self.broker.get.side_effect = lambda path: (
+            dict(id="test", equity="10000", cash=next(balances)) if path == "/account" else self.get(path)
+        )
+        with self.assertRaisesRegex(ValueError, "cash reserve"):
+            self.request_share()
+        self.assertFalse(self.sent)
+
+    def test_manual_claim_between_account_read_and_buy_stops_stale_automatic_buy(self):
+        self.clock = "2026-12-18T20:56:00Z"
+
+        def reserve_while_quoting(names):
+            self.broker.quotes.side_effect = self.quotes
+            self.request_share()
+            return self.quotes(names)
+
+        self.broker.quotes.side_effect = reserve_while_quoting
+        self.cycle()
+        self.assertEqual([o["symbol"] for o in self.sent], ["GPI"])
+        self.assertIn("Manual order", self.worker.entry_gate["detail"])
+
     def test_one_share_does_not_cross_close_during_reconciliation(self):
         self.clock = "2026-12-15T20:59:58Z"
         self.worker.broker = lambda: self.broker
