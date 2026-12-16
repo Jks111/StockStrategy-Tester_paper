@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QuantLab · Insider Pullback · Research 009</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:36px 5%;max-width:1450px;background:#f4f6f7;color:#152f3e;font:16px/1.5 system-ui,sans-serif}
+header{border-top:5px solid #08786d;padding-top:16px}small,label{font-size:13px;font-weight:650}small{color:#08786d;letter-spacing:1px}
+h1,h2{line-height:1.13;letter-spacing:-.03em}h1{font-size:clamp(29px,4vw,47px);margin:18px 0}h2{font-size:24px;margin:32px 0 12px}
+p{max-width:90ch;margin:12px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:20px 0}
+.grid div,section{background:white;border:1px solid #dfe6e9;border-radius:10px;padding:17px}
+.grid strong{display:block;font:600 24px/1.65 system-ui;font-variant-numeric:tabular-nums}
+.controls{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px}select{font:15px system-ui;color:inherit;padding:9px;border:1px solid #bdcbd3;border-radius:7px;display:block;margin-top:3px;background:white}
+.scroll{overflow:auto}table{border-collapse:collapse;white-space:nowrap;min-width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{text-align:right;border-bottom:1px solid #e6eaed;padding:9px 10px}th{background:#e8eff1;font-size:13px}tr:first-child td{font-weight:bold;background:#e4f3ef}
+th:first-child,td:first-child{position:sticky;left:0;text-align:left;background:#f8fafb}th:first-child{background:#e8eff1}
+.positive{color:#006955}.negative{color:#a63627}.bar{width:125px;min-width:125px;background:linear-gradient(to right,transparent 49.5%,#bacbd3 49.5%,#bacbd3 50.5%,transparent 50.5%);padding:0}
+.bar i{display:block;height:10px;border-radius:2px}.muted{font-size:14px;color:#425969}summary{cursor:pointer;font-weight:650}a{color:#006955}details{margin-top:16px}
+</style>
+<header><small>QUANTLAB &nbsp; / &nbsp; 009 &nbsp; / &nbsp; SIMULATION ONLY &nbsp; / &nbsp; 14 DEC 2026</small>
+<h1>What changed for Insider Pullback?</h1>
+<p>On the same January–September filing dates, net profit fell by $170.10. Fewer trades accounted for $49.58 of that decline at the 2025 profit per trade. The remaining $120.52 came from weaker results per trade.</p></header>
+<div class="grid">
+<div><small>NET AFTER COSTS</small><strong>$235.51 → $65.41</strong>2025 to 2026, first nine months</div>
+<div><small>WINNING TRADES</small><strong>71% → 53%</strong>27 of 38, then 16 of 30</div>
+<div><small>AVERAGE TRADE</small><strong>$6.20 → $2.18</strong>Same $300 position size</div>
+<div><small>SECTOR COMPARISON</small><strong>$97.09 → −$17.46</strong>Peers on the same entry dates</div>
+</div>
+<p>Most of the decline lined up with weaker sector returns during the trades. This comparison uses prices after entry and cannot tell the worker when to buy. The pre-entry sector filter earned less than the original in both years.</p>
+<h2>Compare 21 strategies</h2>
+<section>
+<div class="controls">
+<label>Filing period<select id="period"><option value="2026">Jan–Sep 2026</option><option value="2025_Q1Q3">Jan–Sep 2025</option><option value="2025">Full year 2025</option><option value="all">Jan 2025–Sep 2026</option></select></label>
+<label>Execution<select id="scenario"><option value="base">Modeled costs</option><option value="double">Double costs</option><option value="delay">One session later</option></select></label>
+<label>Order after original<select id="sort"><option value="net">Highest net profit</option><option value="drawdown">Smallest drawdown</option><option value="trades">Most trades</option></select></label>
+</div>
+<div class="scroll"><table><thead><tr><th>Variant</th><th>Net</th><th>vs. original</th><th>Difference</th><th>Drawdown</th><th>Trades</th><th>Win rate</th><th>Active days</th><th>Avg. invested</th><th>SPY</th><th>Matched</th></tr></thead><tbody id="results"></tbody></table></div>
+<p class="muted">USD after costs. Each test has $10,000, with up to $900 at cost for this strategy. Drawdown uses daily closing marks. Filing cohorts include later exits. Split holdings count each leg. SPY and matched stocks use the same dates and capital as each variant. The difference bar is centered at zero.</p>
+</section>
+<h2>Why keep the original?</h2>
+<p>Ranking by three votes improved the full sample by $76.59 from only two 2025 substitutions. In 2026, holding for 20 sessions raised net profit to $113.96, but the advantage disappeared when its best relative filing month was removed. Its combined drawdown was $216.87 versus $93.21 for ten sessions. No variant passed the upgrade test.</p>
+<details><summary>Rules and limitations</summary>
+<p>The original buys after a qualifying public insider purchase of at least $100,000 and 20-session underperformance of at least three percentage points versus SPY. It waits one full session after filing, buys at the next open and exits after ten sessions. Standard costs are 8 basis points plus $0.01 per side.</p>
+<p>The votes are a purchase of at least 10% of estimated prior direct shares, two distinct qualifying buyers within 20 sessions, and no broad sector selloff. A selloff means at least 60% of sector peers fell over five sessions. The second-buyer variants can act on a newly disclosed purchase during the usual cooldown.</p>
+<p>The adaptive version extends a hold to 20 sessions when the past 20 fully observed signals earned more per session that way. The early exit sells at the sixth open if the stock trailed SPY over five sessions. The split uses separate $450 allocations for 10 and 20 sessions. These tests reuse historical data and include exploratory variants. No new period has validated the results.</p>
+</details><p><a href="summary.csv">All comparisons</a> · <a href="trades.csv">Trade ledger</a> · <a href="sectors.csv">Sector results</a> · <a href="robustness.csv">Sensitivity by month</a></p>
+<script>
+const data=__RESULTS__;
+const labels={original:'Original · 10 sessions',rank:'Rank by three votes',votes2:'At least two votes',short:'5 sessions',long:'20 sessions',adaptive:'Adaptive · 10 or 20',cut:'Early exit if trailing SPY',pressure:'Sector selloff required',split:'Split · 10 and 20',six:'Six positions of $150',large:'Large purchase',cluster:'Multiple buyers',second:'Enter on second buyer',clear:'No sector selloff'};
+const usd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+const el=id=>document.getElementById(id);
+function render(){
+ const rows=data.filter(a=>a.period===el('period').value && a.case===el('scenario').value);
+ const key=el('sort').value;
+ const base=rows.find(a=>a.rule==='original');
+ const scale=Math.max(1,...rows.map(a=>Math.abs(a.net-base.net)));
+ const list=rows.filter(a=>a!==base).sort((a,b)=>(a[key]-b[key])*(key==='drawdown'?1:-1));
+ el('results').innerHTML=[base,...list].map(a=>{
+  const d=a.net-base.net,w=Math.abs(d)*49/scale;
+  const name=a.rule.split('+').map(k=>labels[k]).join(' + ');
+  return '<tr><td>'+name+'</td><td>'+usd.format(a.net)+'</td><td class="'+(d<0?'negative':'positive')+'">'+usd.format(d)+'</td><td class="bar"><i style="background:'+(d<0?'#ce7962':'#008775')+';margin-left:'+(d<0?50-w:50)+'%;width:'+w+'%"></i></td><td>'+usd.format(a.drawdown)+'</td><td>'+a.trades+'</td><td>'+(a.trades?(100*a.wins/a.trades).toFixed(1)+'%':'—')+'</td><td>'+a.active_days+'</td><td>'+usd.format(a.avg_cost)+'</td><td>'+usd.format(a.spy)+'</td><td>'+usd.format(a.matched)+'</td></tr>';
+ }).join('');
+}
+document.querySelectorAll('select').forEach(s=>s.addEventListener('change',render));render();
+</script></html>

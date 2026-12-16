@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opportunity-aware exits • QuantLab 013</title>
+<style>
+*{box-sizing:border-box}body{max-width:1220px;margin:auto;padding:3% 4%;font:16px/1.5 system-ui;color:#162f38;background:#f4f6f5}h1{font-size:clamp(28px,4vw,47px);letter-spacing:-.04em;margin:.2em 0;line-height:1.12}h2{font-size:21px;margin:1.4em 0 .4em}small{color:#036554;font-weight:bold;letter-spacing:.1em}p{max-width:88ch}label{display:inline-block;margin:8px 18px 8px 0;font-size:14px;font-weight:bold}select{font:inherit;display:block;padding:9px;border-radius:6px;border:1px solid #aac2bb;background:white;color:inherit}section{overflow:auto;background:white;border-radius:10px;border:1px solid #d6e0df}table{width:100%;text-align:right;font-size:14px;font-variant-numeric:tabular-nums;border-collapse:collapse;white-space:nowrap}th,td{padding:9px 10px;border-bottom:1px solid #e6eceb}th{font-size:13px;background:#1a3b43;color:white}td:first-child,th:first-child{text-align:left;position:sticky;left:0}td:first-child{background:inherit;font-weight:600}tr{background:white}tr.selected{background:#d7f0e9}tr:hover{background:#e8f4f1}a{color:#006d59}.note{padding:16px 21px;border-left:4px solid #068975;background:white}.neg{color:#a6361f}.pos{color:#006653}footer{margin-top:24px;color:#516469;font-size:14px}svg{display:block;min-width:630px;width:100%}text{fill:#4a6569;font-size:13px}.key{display:inline-block;height:4px;width:24px;vertical-align:middle;background:#00836f;margin:0 6px}.ink{background:#7956b0}
+</style>
+<small>QUANTLAB &nbsp; / &nbsp; RESEARCH 013 &nbsp; / &nbsp; SIMULATION</small>
+<h1>When is a new trade worth an early exit?</h1>
+<p>In a $10,000 portfolio, five switches from Pullback to Recovery added $90.31. The broader rule made more, but skipping the March 2025 CRM sale erased nearly all of its advantage.</p>
+<h2>Portfolio comparisons</h2>
+<p>All rows include the four weekly strategies and Friday overnight. The first three rows show alternative uses of $900. The remaining rows share that allocation across mean reversion, Insider Pullback and Distress Recovery.</p>
+<label>Calendar period<select id="period"><option value="all">Jan 2025 – Sep 2026</option><option value="2025">Full year 2025</option><option value="2025_Q1Q3">Jan – Sep 2025</option><option value="2026">Jan – Sep 2026</option></select></label>
+<label>Execution<select id="scenario"><option value="base">Standard costs</option><option value="double">Double costs</option><option value="slower">Replacement one day later</option></select></label>
+<section><table><thead><tr><th>Portfolio rule</th><th>Net</th><th>vs shared hold</th><th>Drawdown</th><th>Costs</th><th>Trades</th><th>Active days</th><th>Avg invested</th><th>Peak</th></tr></thead><tbody id="rows"></tbody></table></section>
+<p id="breakdown" class="note"></p>
+<h2>Cumulative improvement over shared hold</h2>
+<p>Full period, standard costs. Each line shows the difference in daily marked portfolio value after costs. Weekly sizing also changes when one portfolio realizes a loss.</p>
+<div><span class="key"></span>Recovery switch <span class="key ink"></span>Broader switch</div>
+<section><svg id="chart" role="img" aria-label="Cumulative dollar difference against shared hold" viewBox="0 0 990 232"></svg></section>
+<h2>What if we skipped a switch?</h2>
+<p>Each row reruns the full portfolio without one replacement. The last column shows how much the rule still earned above shared hold. These scenarios overlap and cannot be summed. Standard costs, full period.</p>
+<label>Switch rule<select id="mode"><option value="fade">Recovery switch</option><option value="broad">Broader switch</option></select></label>
+<section><table><thead><tr><th>Decision</th><th>Sold</th><th>New stock</th><th>New entry</th><th>Hold to exit</th><th>Sell early</th><th>New trade net</th><th>Gain if skipped</th></tr></thead><tbody id="events"></tbody></table></section>
+<p class="note" id="veto"></p>
+<h2>Rules and limitations</h2>
+<p>The recovery switch only sells after five sessions, when a blocked Recovery signal arrives and a lower-priority position trails SPY over three sessions. The broader rule also accepts a replacement within the same class if the purchase is at least $500,000 and twice as large. Sales execute at the next open. Replacement purchases wait another session.</p>
+<p>The weekly loan rule uses up to $450 freed by a coordinated exit. Outstanding loans reduce the next weekly allocation. The $1,000 reserve and $300 manual allocation stay in cash. Standard costs are eight basis points and one cent per side. Daily marks can miss intraday losses. Calendar results include all open positions marked to September 30, with closing costs at the end of the simulation.</p>
+<p>The replay uses historical signals and simplified fractional fills. It cannot reproduce the worker's quote checks, intraday order windows or every fill. Earlier research used both years. The 2026 sample has limited recovery signals.</p>
+<footer><a href="summary.csv">All comparisons</a> · <a href="trades.csv">Trade ledger</a> · <a href="events.csv">Blocked signals</a> · <a href="veto.csv">Skipped switches</a> · <a href="selection.csv">Quarterly decisions</a> · <a href="daily.csv">Daily portfolio</a> · <a href="passive.csv">Passive SPY</a></footer>
+<script>
+const summary=__SUMMARY__,daily=__DAILY__,veto=__VETO__,events=__EVENTS__;
+const names={legacy:"Mean reversion only",recovery:"Recovery only",insiders:"Weighted insiders only",hold:"Shared hold",wait:"Wait one day",fade:"Recovery switch",oldest:"Oldest first",broad:"Broader switch",lend:"Weekly loan",lend_fade:"Loan then switch",extend:"Extend if space",quarterly:"Quarterly selection"};
+const el=id=>document.getElementById(id);
+const usd=n=>(n<-.005?"−":"")+"$"+Math.abs(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const cell=n=>'<td class="'+(n<-.005?'neg':n>.005?'pos':'')+'">'+usd(n)+'</td>';
+function render(){
+ const p=el("period").value,c=el("scenario").value;
+ const view=summary.filter(r=>r.case===c&&r.period===p&&(r.pool==="shared"||r.policy==="hold"));
+ const hold=view.find(r=>r.pool==="shared"&&r.policy==="hold"),fade=view.find(r=>r.policy==="fade");
+ el("rows").innerHTML=view.map(v=>'<tr class="'+(v.policy==="fade"?'selected':'')+'"><td>'+names[v.pool==="shared"?v.policy:v.pool]+'</td><td>'+usd(v.net)+'</td>'+cell(v.net-hold.net)+'<td>'+usd(v.dd)+'</td><td>'+usd(v.costs)+'</td><td>'+v.trades+'</td><td>'+v.active+'</td><td>'+usd(v.average)+'</td><td>'+usd(v.peak)+'</td></tr>').join("");
+ el("breakdown").textContent="Under the recovery switch, weekly baskets earned "+usd(fade.weekly)+", insiders "+usd(fade.insiders)+", mean reversion "+usd(fade.mean_net)+" and Friday overnight "+usd(fade.friday)+".";
+}
+function inspect(){
+ const mode=el("mode").value,rows=veto.filter(v=>v.policy===mode);
+ el("events").innerHTML=rows.map(v=>{
+ const e=events.find(t=>t.policy===mode&&t.signal===v.signal&&t.wanted===v.wanted);
+ return '<tr><td>'+v.signal.slice(0,10)+'</td><td>'+v.sold+'</td><td>'+v.wanted+'</td><td>'+e.entered.slice(0,10)+'</td>'+cell(e.old_net)+cell(e.release_net)+cell(e.incoming_net)+cell(v.gain_without)+'</tr>';
+ }).join("");
+ const worst=rows.reduce((a,b)=>a.gain_without<b.gain_without?a:b);
+ el("veto").textContent="The smallest remaining advantage was "+usd(worst.gain_without)+" when the "+worst.sold+" to "+worst.wanted+" switch was skipped.";
+}
+function chart(){
+ const series=p=>daily.filter(r=>r.policy===p),ref=series("hold");
+ const curves=["fade","broad"].map(p=>{let cum=0;return series(p).map((r,i)=>cum+=r.net-ref[i].net)});
+ const max=Math.ceil(Math.max(...curves.flat())/50)*50,min=Math.floor(Math.min(0,...curves.flat())/50)*50;
+ const y=v=>190-(v-min)/(max-min)*168,x=i=>74+877*i/(ref.length-1);
+ let svg="";
+ for(let n=min;n<=max;n+=50)svg+='<path stroke="'+(n===0?'#687c84':'#dee6e4')+'" d="M74 '+y(n)+'H951"/><text x="64" y="'+(y(n)+5)+'" text-anchor="end">$'+n+'</text>';
+ for(const i of [0,Math.floor(ref.length/3),Math.floor(ref.length*2/3),ref.length-1])svg+='<text x="'+x(i)+'" y="218" text-anchor="middle">'+ref[i].date.slice(0,7)+'</text>';
+ curves.forEach((s,j)=>svg+='<polyline fill="none" stroke="'+(j?'#7956b0':'#00836f')+'" stroke-width="2.3" points="'+s.map((v,i)=>x(i)+','+y(v)).join(' ')+'"/>');
+ el("chart").innerHTML=svg;
+}
+el("period").onchange=el("scenario").onchange=render;
+el("mode").onchange=inspect;
+render();inspect();chart();
+</script></html>

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adaptive insider exits | QuantLab 012</title>
+<style>
+*{box-sizing:border-box}body{max-width:1250px;margin:auto;padding:3% 4%;font:16px/1.5 system-ui;color:#162f38;background:#f4f6f5}h1{font-size:clamp(28px,4vw,47px);letter-spacing:-.04em;margin:.2em 0;line-height:1.12}h2{font-size:21px;margin:1.4em 0 .4em}small{color:#036554;font-weight:bold;letter-spacing:.1em}p{max-width:90ch}label{display:inline-block;margin:8px 14px 8px 0;font-size:14px;font-weight:bold}select{font:inherit;display:block;padding:9px;border-radius:6px;border:1px solid #aac2bb;background:white;color:inherit}section{overflow:auto;background:white;border-radius:10px;border:1px solid #d6e0df}table{width:100%;text-align:right;font-size:14px;font-variant-numeric:tabular-nums;border-collapse:collapse;white-space:nowrap}th,td{padding:9px 11px;border-bottom:1px solid #e6eceb}th{font-size:13px;background:#1a3b43;color:white}td:first-child,th:first-child{text-align:left;position:sticky;left:0}td:first-child{background:inherit;font-weight:600}tr{background:white}tr.selected{background:#d7f0e9}tr:hover{background:#e8f4f1}a,button{color:#006d59}button{border:none;background:none;text-decoration:underline;font:inherit;cursor:pointer;padding:0}#note{padding:16px 21px;border-left:4px solid #068975;background:white}.neg{color:#a6361f}.pos{color:#006653}footer{margin-top:24px;color:#516469;font-size:14px}
+</style>
+<small>QUANTLAB &nbsp; / &nbsp; RESEARCH 012 &nbsp; / &nbsp; SIMULATION</small>
+<h1>When should a recovery trade end?</h1>
+<p>Keep the ten-session exit for now. Early exits often cut rebounds short. A selective two-session extension helped standalone profit, but one trade accounted for more than the entire improvement.</p>
+<label>Portfolio<select id="portfolio"><option value="recovery">Distress Recovery</option><option value="tilt">Weighted combination</option></select></label>
+<label>Filing period<select id="period"><option value="all">Jan 2025 – Sep 2026</option><option value="2025">Full year 2025</option><option value="2025_Q1Q3">Jan – Sep 2025</option><option value="2026">Jan – Sep 2026</option></select></label>
+<label>Execution<select id="scenario"><option value="base">Standard costs</option><option value="double">Double costs</option><option value="late_entry">Entry one day late</option><option value="late_exit">Open exit one day late</option></select></label>
+<label>Apply exit to<select id="scope"><option value="recovery">Recovery trades</option><option value="all">All combined trades</option></select></label>
+<p>Choose an exit below to inspect the trades it changed. Timing measures the difference on identical entries. Reallocation measures the remaining effect of changed position sizes and available cash.</p>
+<section><table><thead><tr><th>Exit</th><th>Net</th><th>vs 10 days</th><th>Timing</th><th>Reallocation</th><th>Drawdown</th><th>Trades</th><th>Active days</th><th>Avg invested</th></tr></thead><tbody id="rows"></tbody></table></section>
+<p id="note" aria-live="polite"></p>
+<h2>Changed exits on the original positions</h2>
+<p id="sub"></p>
+<section><table><thead><tr><th>Stock</th><th>Entry</th><th>Original exit</th><th>New exit</th><th>Fill</th><th>Position</th><th>Original net</th><th>New net</th><th>Change</th></tr></thead><tbody id="changes"></tbody></table></section>
+<h2>Reading the evidence</h2>
+<p>The account starts at $10,000 with a $900 limit for these positions. Costs are eight basis points and one cent per side. The drawdown uses closing prices. Trading decisions use completed sessions and adaptive sales occur at a later open or a scheduled close. Open exits delayed beyond the holding limit revert to the scheduled close. Exit proceeds become available the following session.</p>
+<p>The final three two-session extensions marked * were designed after inspecting the initial results. The quarterly selector uses earlier closed trades only and excludes these follow-ups and the eight- and twelve-day controls. Its 2026 results include both possible scopes in the combined strategy. Both years have informed research. Only five standalone recovery trades qualified in 2026.</p>
+<footer><a href="summary.csv">All comparisons</a> · <a href="trades.csv">Actual simulations</a> · <a href="paired.csv">Fixed-entry comparisons</a> · <a href="selection.csv">Quarterly decisions</a></footer>
+<script>
+const summary=__RESULTS__, pairs=__PAIRS__;
+const names={fixed:"10 sessions",relative:"Relative trail",price:"Price trail",two_days:"Two relative losses",gap:"Half-gap fade",failure:"Failed rebound",extend:"Extend to 15",eight:"8 sessions",twelve:"12 sessions",continue:"Momentum +2 *",incomplete:"Incomplete rebound +2 *",mature:"Mature rebound +2 *",quarterly:"Quarterly selection"};
+const desc={fixed:"Sell at the tenth close.",relative:"After a two-standard-deviation gain over SPY, sell on a one-deviation giveback.",price:"Use the same trail on the stock alone.",two_days:"After a strong relative rebound, exit after two consecutive declines in excess return.",gap:"Exit on a relative decline once half the prior shortfall versus SPY has been recovered.",failure:"Sell at the sixth open if down and behind SPY after five sessions.",extend:"Keep the relative trail. Extend to 15 if profitable, strong and improving at the ninth close.",eight:"Sell at the eighth close.",twelve:"Sell at the twelfth close.",continue:"Hold to 12 when excess return improved from close six to nine.",incomplete:"Extend to 12 only with improving relative performance and less than half the deficit recovered.",mature:"Extend to 12 only with improving relative performance and at least half the deficit recovered.",quarterly:"Choose the best prior net result each quarter using only closed trades."};
+const by=id=>document.getElementById(id);
+const usd=n=>(n<-.005?"−":"")+"$"+Math.abs(n).toFixed(2);
+const cell=n=>'<td class="'+(n<-.005?'neg':n>.005?'pos':'')+'">'+usd(n)+'</td>';
+let choice="incomplete";
+function render(){
+ const p=by("period").value,f=by("portfolio").value,c=by("scenario").value;
+ by("scope").disabled=f==="recovery";
+ const scope=f==="recovery"?"recovery":by("scope").value;
+ const view=summary.filter(r=>r.case===c&&r.period===p&&r.portfolio===f&&(r.scope===scope||r.rule==="fixed"||r.rule==="quarterly"));
+ if(!view.some(r=>r.rule===choice))choice="relative";
+ const r=view.find(r=>r.rule===choice);
+ by("rows").innerHTML=view.map(v=>'<tr class="'+(v.rule===choice?'selected':'')+'"><td><button onclick="choice=\''+v.rule+'\';render()">'+names[v.rule]+'</button></td><td>'+usd(v.net)+'</td>'+cell(v.gain)+cell(v.timing)+cell(v.reallocation)+'<td>'+usd(v.drawdown)+'</td><td>'+v.trades+'</td><td>'+v.active_days+'</td><td>'+usd(v.avg_cost)+'</td></tr>').join("");
+ by("note").innerHTML="<strong>"+names[choice]+"</strong> · "+desc[choice]+" Costs totaled "+usd(r.costs)+". The same allocations earned "+usd(r.spy)+" in SPY and "+usd(r.matched)+" in matched stocks.";
+ const trades=pairs.filter(t=>t.portfolio===f&&t.scope===r.scope&&t.rule===choice&&t.case===c&&(p==="all"||(p==="2025_Q1Q3"?t.filed<="2025-09-30":t.filed.startsWith(p)))).sort((a,b)=>b.change-a.change);
+ by("sub").textContent=r.helped+" of "+r.changed+" changed exits improved net profit. Timing difference without the biggest improvement was "+usd(r.ex_top_exit)+".";
+ by("changes").innerHTML=trades.map(t=>'<tr><td>'+t.ticker+'</td><td>'+t.entry+'</td><td>'+t.baseline_exit+'</td><td>'+t.exit+'</td><td>'+t.fill+'</td><td>'+usd(t.slot)+'</td>'+cell(t.baseline_net)+cell(t.net)+cell(t.change)+'</tr>').join("");
+}
+for(const id of ["portfolio","period","scope","scenario"])by(id).onchange=render;
+render();
+</script></html>

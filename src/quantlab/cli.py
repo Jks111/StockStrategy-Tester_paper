@@ -2,12 +2,14 @@ import argparse
 import errno
 import json
 import threading
+import time
 import webbrowser
-from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 
 from . import paper_worker
 from .data.synthetic import build_sample
+from .instance import InstanceInUse
+from .paper_basket import PaperBasket
 from .server import create_server
 from .storage import STATE, Store
 
@@ -18,6 +20,8 @@ def main():
     serve = commands.add_parser("serve")
     serve.add_argument("--port", type=int, default=8765)
     serve.add_argument("--open", action="store_true")
+    serve.add_argument("--keep-running", action="store_true",
+                       help="Keep the server and workers running after the last dashboard closes")
     commands.add_parser("sample")
     experiment = commands.add_parser("spy-open-close", help="Simulate the SPY timing experiment")
     source = experiment.add_mutually_exclusive_group(required=True)
@@ -32,6 +36,10 @@ def main():
     worker.add_argument("--start", metavar="YYYY-MM-DD", help="First US session to record")
     worker.add_argument("--feed", choices=["iex", "sip"], help="Alpaca market data feed")
     worker.add_argument("--state-dir", type=Path, default=STATE, help="QuantLab state directory")
+    one_share = commands.add_parser("paper-share", help="Submit or check a one-share Alpaca paper buy")
+    one_share.add_argument("symbol")
+    one_share.add_argument("--request-id", required=True, help="Reuse this ID to check the same order")
+    one_share.add_argument("--submit", action="store_true", help="Authorize one share on Alpaca Paper")
     args = parser.parse_args()
     if args.command == "spy-open-close":
         from .spy_open_close import run
@@ -64,38 +72,49 @@ def main():
     if args.command == "sample":
         print(json.dumps(build_sample(Store()), indent=2))
         return
+    if args.command == "paper-share":
+        try:
+            result = PaperBasket(Store()).one_share(
+                args.symbol.upper(), args.request_id, submit=args.submit
+            )
+        except ValueError as error:
+            one_share.exit(1, f"{error}\n")
+        print(json.dumps(result, indent=2))
+        return
     port = getattr(args, "port", 8765)
     store = Store()
-    if not store.datasets():
-        print("Generating clearly labelled synthetic starter datasets...", flush=True)
-        build_sample(store)
-    url = f"http://127.0.0.1:{port}"
-    try:
-        server = create_server(port, store)
-    except OSError as error:
-        if error.errno != errno.EADDRINUSE and getattr(error, "winerror", None) != 10048:
-            raise
-        probe = HTTPConnection("127.0.0.1", port, timeout=3)
+    keep_running = getattr(args, "keep_running", False)
+    deadline = time.monotonic() + 20
+    while True:
         try:
-            probe.request("GET", "/api/health")
-            response = probe.getresponse()
-            ready = response.status == 200 and json.loads(response.read(1024)) == {
-                "status": "ok", "mode": "research-only"
-            }
-        except (OSError, HTTPException, ValueError):
-            ready = False
-        finally:
-            probe.close()
-        if not ready:
-            parser.exit(1, f"Port {port} is occupied and QuantLab could not be verified there. Check the existing server window.\n")
-        print(f"QuantLab is already running at {url}.")
-        if getattr(args, "open", False):
-            webbrowser.open(url)
-        return
-    print(f"QuantLab at {url} - research-only. Ctrl+C to stop.", flush=True)
-    if getattr(args, "open", False):
-        threading.Timer(0.7, lambda: webbrowser.open(url)).start()
+            server = create_server(port, store, keep_running=keep_running)
+            break
+        except InstanceInUse as error:
+            # A quick relaunch should load fresh code, not reopen the process
+            # that is waiting out the last tab's refresh grace period.
+            running_port = error.running_port(timeout=0.5)
+            if running_port is not None:
+                url = f"http://127.0.0.1:{running_port}"
+                print(f"QuantLab is already running at {url}.")
+                if getattr(args, "open", False):
+                    webbrowser.open(url)
+                return
+            if time.monotonic() >= deadline:
+                parser.exit(1, "QuantLab is starting or shutting down. Try again shortly.\n")
+        except OSError as error:
+            if error.errno != errno.EADDRINUSE and getattr(error, "winerror", None) != 10048:
+                raise
+            parser.exit(1, f"Port {port} is occupied. Close the other server or choose a free port.\n")
+    url = f"http://127.0.0.1:{server.server_port}"
     try:
+        if not store.datasets():
+            print("Generating clearly labelled synthetic starter datasets...", flush=True)
+            build_sample(store)
+        print(f"QuantLab at {url} - research-only. Ctrl+C to stop.", flush=True)
+        if not keep_running:
+            print("Closing the last dashboard tab stops the server and workers.", flush=True)
+        if getattr(args, "open", False):
+            threading.Timer(0.7, lambda: webbrowser.open(url)).start()
         while True:
             try:
                 server.serve_forever()
@@ -113,4 +132,3 @@ def main():
                 print("QuantLab continues running.", flush=True)
     finally:
         server.server_close()
-        server.service.pool.shutdown(wait=False, cancel_futures=True)

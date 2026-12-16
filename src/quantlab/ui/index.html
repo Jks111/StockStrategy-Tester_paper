@@ -1,16 +1,121 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QuantLab · local research</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QuantLab · local research</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/company-network.css"><link rel="stylesheet" href="/research-data.css"><script src="/company-network.js" defer></script><script src="/research-data.js" defer></script><script src="/dataroma.js" defer></script><link rel="stylesheet" href="/live-worker.css"><script src="/live-worker.js" defer></script><script src="/app.js" defer></script></head>
 <body>
-<header><a class="brand" href="#charts" aria-label="QuantLab charts">QuantLab<span>LOCAL RESEARCH</span></a><div class="mode"><span class="dot"></span>Simulation only</div></header>
-<nav aria-label="Main navigation"><button data-tab="charts" class="active">Charts</button><button data-tab="recent">Stock backtest</button><button data-tab="strategies">Strategies</button><button data-tab="experiments">Experiments <span id="run-count"></span></button><button data-tab="results">Results</button><button data-tab="insiders">Insiders</button><button data-tab="data">Data</button><button data-tab="replay">Replay</button><button data-tab="worker">Worker</button><button data-tab="portfolio">Portfolio</button><button data-tab="database">Database</button><button data-tab="settings">Settings</button></nav>
+<header><a class="brand" href="#charts" aria-label="QuantLab charts">QuantLab<span>LOCAL RESEARCH</span></a><div class="mode"><span class="dot"></span>Simulation only<button id="quit-dashboard" hidden>Quit QuantLab</button></div></header>
+<dialog id="dashboard-closed"><h2>QuantLab is shutting down</h2><p>Monitoring has stopped. You can close this tab. To start again, run Start QuantLab.cmd.</p></dialog>
+<script src="/dashboard-session.js" data-session="__DASHBOARD_TOKEN__" defer></script>
+<nav aria-label="Main navigation"><button data-tab="charts" class="active">Charts</button><button data-tab="network">Company network</button><button data-tab="research">Research data</button><button data-tab="dataroma">Insider buy ratings</button><button data-tab="recent">Stock backtest</button><button data-tab="strategies">Strategies</button><button data-tab="experiments">Experiments <span id="run-count"></span></button><button data-tab="results">Results</button><button data-tab="insiders">Insiders</button><button data-tab="data">Data</button><button data-tab="replay">Replay</button><button data-tab="worker">Worker</button><button data-tab="live-worker">Live Worker</button><button data-tab="portfolio">Portfolio</button><button data-tab="database">Database</button><button data-tab="settings">Settings</button></nav>
 <main>
 <section id="charts" class="page active" aria-label="Price charts">
  <div class="market-heading"><span>Regular market hours</span><span id="market-date" class="muted"></span></div>
  <div id="market-hours" class="market-hours" aria-label="Regular stock market hours"></div>
  <p class="footnote market-note">Scheduled sessions include holidays and early closes. Calendar status is not a live exchange feed: halts and exceptional changes may differ. EU example: Xetra. Datasets remain US/USD.</p>
- <div class="toolbar"><div class="dataset-control"><label for="chart-dataset">Dataset</label><select id="chart-dataset"></select><span id="source-label" class="badge"></span></div><div class="range" aria-label="Chart range"><button data-range="22">1M</button><button data-range="65">3M</button><button data-range="252" class="selected">1Y</button><button data-range="20000">All</button></div></div>
+ <div class="toolbar"><div class="dataset-control"><label for="chart-dataset">Dataset</label><select id="chart-dataset"></select><span id="source-label" class="badge"></span></div><div class="range" role="group" aria-label="Chart range"><button data-range="22" aria-pressed="false">1M</button><button data-range="65" aria-pressed="false">3M</button><button data-range="252" class="selected" aria-pressed="true">1Y</button><button data-range="0" aria-pressed="false">All</button></div></div>
+ <p id="chart-status" class="muted" role="status"></p>
  <div id="chart-caption" class="subline"></div><div id="chart-grid" class="chart-grid"></div><p class="footnote">Hover for date and price. Select a chart name to enlarge. Prices use the dataset currency.</p>
+</section>
+<section id="network" class="page" aria-labelledby="network-title">
+ <div class="network-heading">
+  <div><h1 id="network-title">Company network</h1><p id="network-summary" role="status">Loading saved relationships…</p></div>
+  <a class="button network-popout" href="/#network" target="_blank" rel="noopener">Open in new tab <span aria-hidden="true">↗</span></a>
+ </div>
+ <div class="network-workspace">
+  <div class="network-map">
+   <div class="network-toolbar">
+    <div class="network-search"><label class="network-sr" for="network-search">Find a company or source</label><input id="network-search" type="search" placeholder="Find a company or source" autocomplete="off"><ul id="network-search-results" hidden></ul></div>
+    <div class="network-filters" aria-label="Visible nodes"><button type="button" data-network-filter="all" aria-pressed="true">All links</button><button type="button" data-network-filter="companies" aria-pressed="false">Companies</button><button type="button" data-network-filter="sources" aria-pressed="false">Sources</button></div>
+    <button type="button" id="network-refresh" title="Reload saved relationships" aria-label="Reload saved relationships">↻</button>
+   </div>
+   <div id="network-stage" class="network-stage" aria-label="Interactive company relationship graph">
+    <canvas id="network-edges" aria-hidden="true"></canvas><div id="network-nodes"></div>
+    <div class="network-camera" aria-label="Graph zoom"><button type="button" id="network-zoom-out" aria-label="Zoom out">−</button><button type="button" id="network-zoom-in" aria-label="Zoom in">+</button><button type="button" id="network-fit" aria-label="Reset graph layout and zoom">Reset view</button></div>
+   </div>
+   <div class="network-map-footer"><ul class="network-legend" aria-label="Graph key"><li data-kind="company">Listed companies</li><li data-kind="business">Business units</li><li data-kind="source">Sources</li><li data-kind="benchmark">Benchmark</li><li data-kind="shared">Shared notice</li></ul><span>Drag to move · Scroll to zoom</span></div>
+  </div>
+  <aside id="network-inspector" class="network-inspector" aria-label="Selected node details"></aside>
+ </div>
+ <div id="network-companies" class="network-companies" aria-label="Company shortcuts"></div>
+</section>
+<section id="research" class="page" aria-labelledby="research-title">
+ <div class="research-heading"><div><h1 id="research-title">Research data</h1><p id="research-updated" class="muted"></p></div><div><button type="button" id="research-clean">Clean saved data</button><p id="research-job" role="status"></p></div></div>
+ <div class="research-stats" id="research-stats" hidden></div>
+ <div class="research-browser">
+  <form id="research-filters" class="research-filters">
+   <label>Search<input name="q" type="search" placeholder="Company, filing, or keyword" maxlength="160"></label>
+   <label>Company<select name="ticker"><option value="">All companies</option></select></label>
+   <label>Source<select name="source"><option value="">All sources</option></select></label>
+   <label>Record type<select name="kind"><option value="">All types</option></select></label>
+   <button type="reset">Clear filters</button>
+  </form>
+  <p id="research-status" role="status"></p>
+  <div id="research-table-wrap" class="table-wrap" hidden><table><thead><tr><th>Record</th><th>Company</th><th>Source</th><th>Date</th><th>Reported amount</th></tr></thead><tbody id="research-rows"></tbody></table></div>
+  <div class="research-pagination" id="research-pagination" hidden><button type="button" id="research-prev">Previous</button><span id="research-count"></span><button type="button" id="research-next">Next</button></div>
+ </div>
+ <dialog id="research-detail" aria-labelledby="research-detail-title"><div class="section-title"><h2 id="research-detail-title"></h2><form method="dialog"><button>Close</button></form></div><div id="research-detail-body"></div></dialog>
+</section>
+<section id="dataroma" class="page" aria-labelledby="dataroma-title">
+ <div class="section-title"><h1 id="dataroma-title">Insider buy ratings</h1><button type="button" class="primary" id="dataroma-run">Scrape Dataroma &amp; score</button></div>
+ <p>Source <a href="https://www.dataroma.com/m/home.php" target="_blank" rel="noopener noreferrer">Dataroma ↗</a> · First five rows from each list. Scores measure research usefulness on a 1–10 scale.</p>
+ <p id="dataroma-status" role="status" class="muted"></p>
+ <div id="dataroma-content" hidden>
+  <div class="section-title"><h2>Company ratings</h2><span id="dataroma-asof" class="muted"></span></div>
+  <div class="table-wrap"><table><thead><tr><th>Company</th><th>Rating</th><th>Reason</th></tr></thead><tbody id="dataroma-ratings"></tbody></table></div>
+  <div class="section-title"><h2>Forward paper test</h2><button type="button" id="dataroma-measure">Refresh forward returns</button></div>
+  <p id="dataroma-forward-status" role="status" class="muted"></p>
+  <label>Rated batch<select id="dataroma-cohort"></select></label>
+  <div class="table-wrap"><table><thead><tr><th>Sessions</th><th>Exit date</th><th>High scores (8–10)</th><th>Lower scores (1–7)</th><th>High minus lower</th></tr></thead><tbody id="dataroma-forward"></tbody></table></div>
+  <div class="section-title"><h2>Forward strategy test</h2><button type="button" id="dataroma-strategy-measure">Refresh strategy returns</button></div>
+  <p>Each strategy starts with $10,000 in cash. Buy and hold enters at the first session’s open. Both are valued at each checkpoint’s close.</p>
+  <p id="dataroma-strategy-forward-status" role="status" class="muted"></p>
+  <div id="dataroma-strategy-forward" hidden>
+   <div class="form-grid compact">
+    <label>Backtest cohort<select id="dataroma-strategy-cohort"></select></label>
+    <label>Checkpoint<select id="dataroma-strategy-horizon"><option value="1">1 trading day</option><option value="5">5 trading days</option><option value="20">20 trading days</option></select></label>
+   </div>
+   <div class="table-wrap"><table><thead><tr><th>Stock</th><th>Selected strategy</th><th>Strategy return</th><th>Buy and hold</th><th>Difference</th><th>Paper Worker</th></tr></thead><tbody id="dataroma-strategy-returns"></tbody></table></div>
+  </div>
+  <div class="section-title"><h2>Strategy comparison</h2><button type="button" class="primary" id="dataroma-compare">Compare strategies on all rated stocks</button></div>
+  <div class="form-grid compact"><label>Window<select id="dataroma-period"><option value="4w">Past four weeks</option><option value="1w">Past week</option><option value="3m">Past three months</option><option value="1y">Past year</option></select></label><label>Price feed<select id="dataroma-feed"><option value="sip">SIP · consolidated</option><option value="iex">IEX · single exchange</option></select></label></div>
+  <p class="muted">Ranks strategies that traded by return above their matched buy-and-hold benchmark. Each run starts with $10,000 and includes modeled costs. Strategies use their default position limits. Buy and hold invests the full account.</p>
+  <p id="dataroma-compare-status" role="status"></p>
+  <div id="dataroma-comparison" hidden>
+   <div class="actions"><button type="button" id="dataroma-track-winners">Track these winners forward</button><a href="/#worker">Review staged entries in Worker ↗</a></div>
+   <p id="dataroma-winner-stage-status" role="status"></p>
+   <div class="table-wrap"><table><thead><tr><th>Stock</th><th>Best active strategy</th><th>Strategy return</th><th>Buy and hold</th><th>Difference</th><th>Active strategies beating hold</th><th>Trades</th><th>Paper Worker</th></tr></thead><tbody id="dataroma-winners"></tbody></table></div>
+   <details><summary>All strategy results</summary>
+    <label>Stock<select id="dataroma-comparison-stock"></select></label>
+    <div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Strategy return</th><th>Buy and hold</th><th>Difference</th><th>Trades</th><th>Result</th></tr></thead><tbody id="dataroma-comparison-results"></tbody></table></div>
+    <a id="dataroma-comparison-download" class="button">Download comparison report</a>
+   </details>
+  </div>
+  <div class="section-title"><h2>Stock backtest</h2><button type="button" id="dataroma-backtest-all">Backtest all rated stocks</button></div>
+  <div class="form-grid compact"><label>Strategy<select id="dataroma-backtest-strategy"></select></label></div>
+  <p id="dataroma-backtest-status" role="status"></p>
+  <a id="dataroma-backtest-report" class="button" hidden>Download saved report</a>
+  <div class="table-wrap" id="dataroma-backtest-wrap" hidden><table><thead><tr><th>Stock</th><th>Strategy</th><th>Net P/L</th><th>Trades</th><th>Result</th></tr></thead><tbody id="dataroma-backtest-results"></tbody></table></div>
+  <details open><summary>Latest significant insider buys of Superinvestor holdings</summary>
+   <div class="table-wrap"><table><thead><tr><th>Date filed</th><th>Company</th><th>Reported value</th><th>Price</th></tr></thead><tbody id="dataroma-latest"></tbody></table></div>
+  </details>
+  <details open><summary>Superinvestor stocks with most insider buys in the last 3 months</summary>
+   <div class="table-wrap"><table><thead><tr><th>Company</th><th>Reported buy count</th><th>Reported total</th></tr></thead><tbody id="dataroma-quarter"></tbody></table></div>
+  </details>
+ </div>
+ <dialog id="dataroma-company" aria-labelledby="dataroma-company-title">
+  <div class="section-title"><h2 id="dataroma-company-title"></h2><form method="dialog"><button>Close</button></form></div>
+  <p id="dataroma-company-rating"></p><p id="dataroma-company-forward" class="muted"></p>
+  <div class="actions"><button type="button" id="dataroma-backtest-one">Backtest all strategies · 1 month</button><button type="button" id="dataroma-market-check">Check paper tradability</button><a id="dataroma-company-source" target="_blank" rel="noopener noreferrer">Dataroma ↗</a></div>
+  <p id="dataroma-company-backtest-status" role="status" class="muted"></p>
+  <p id="dataroma-market-status" role="status"></p>
+  <label>Strategy to review or stage<select id="dataroma-paper-strategy"></select></label>
+  <p id="dataroma-company-strategy-result" class="muted"></p>
+  <div id="dataroma-company-backtest" hidden>
+   <div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Return</th><th>vs. buy and hold</th><th>Trades</th><th>Result</th></tr></thead><tbody id="dataroma-company-backtest-rows"></tbody></table></div>
+   <a id="dataroma-company-backtest-report">Download report</a>
+  </div>
+  <div class="actions"><button type="button" id="dataroma-stage" disabled>Stage strategy for Paper Worker</button><a href="/#worker" id="dataroma-open-worker">Review in Worker ↗</a></div>
+  <div id="dataroma-stage-notice" class="dataroma-stage-notice" role="status" aria-atomic="true"></div>
+ </dialog>
 </section>
 <section id="recent" class="page" aria-label="Stock backtest">
 <div class="section-title"><h1>Stock backtest</h1><button id="recent-history" type="button">View saved results</button></div>
@@ -25,14 +130,15 @@
 </div></details>
 <form id="recent-form"><div class="form-grid compact">
 <label>Test window<select id="recent-period"><option value="today">Today's US open to now</option><option value="1w">Past week</option><option value="2w">Past two weeks</option><option value="3w">Past three weeks</option><option value="4w" selected>Past four weeks</option><option value="3m">Past 3 months</option><option value="6m">Past 6 months</option><option value="1y">Past 1 year</option></select></label>
-<label>Price feed<select id="recent-feed"><option value="iex">IEX · current, single exchange</option><option value="sip">SIP · consolidated, delayed</option></select></label></div>
+<label>Trading session<select id="recent-session"><option value="">Regular US session</option><option value="nasdaq">23/5 SIP · Nasdaq</option><option value="nyse_arca">23/5 SIP · NYSE Arca</option></select></label>
+<label id="recent-regular-feed">Price feed<select id="recent-feed"><option value="iex">IEX · current, single exchange</option><option value="sip">SIP · consolidated, delayed</option></select></label></div>
 <div class="recent-pickers">
 <fieldset><legend>Stocks</legend><div class="actions"><button type="button" data-recent-all="symbols">Select all listed</button><button type="button" data-recent-clear="symbols">Clear listed</button></div>
 <div id="recent-symbols" class="recent-options"></div><label>Additional tickers (comma-separated)<input id="recent-extra"></label></fieldset>
 <fieldset><legend>Strategies</legend><div class="actions"><button type="button" data-recent-all="strategies">Select all</button><button type="button" data-recent-clear="strategies">Clear all</button></div>
 <div id="recent-strategies" class="recent-options"></div></fieldset>
 </div>
-<p id="recent-warning" class="down" role="status"></p><p class="muted">Each run starts with $1,000 in virtual cash. Deep testing uses eight separate seven-day windows ending yesterday in New York, with a fresh balance each week. Requires Alpaca paper API keys.</p>
+<p id="recent-warning" class="down" role="status"></p><p class="muted">Each run starts with $10,000 in virtual cash. Deep testing uses eight separate seven-day windows ending yesterday in New York, with a fresh balance each week. Requires Alpaca paper API keys.</p>
 <div class="actions"><button id="recent-run" class="primary" disabled>Download and backtest</button><button id="recent-deep" type="submit" disabled>Run deep test</button></div></form>
 <div id="recent-progress-panel" class="recent-progress-panel" hidden>
 <div class="recent-progress-heading"><label for="recent-progress">Backtest progress</label><span id="recent-progress-count"></span></div>
@@ -45,7 +151,7 @@
 <div id="recent-results" hidden>
 <div class="section-title"><h2 id="recent-results-title">Batch results</h2><label>Sort strategy groups by <select id="recent-sort"><option value="net_pnl">Average net profit per run</option><option value="wins">Total winning trades</option><option value="win_rate">Combined win rate</option></select></label></div>
 <div class="actions"><a id="recent-report-download" class="button" hidden>Download batch JSON</a></div>
-<p class="muted">Buy-and-hold comparisons invest the full $1,000 in the stock or SPY and use the same dates, bar size, feed and cost model.</p>
+<p class="muted">Buy-and-hold comparisons invest the full $10,000 in the stock or SPY and use the same dates, bar size, feed and cost model.</p>
 <p class="muted">Use × to deselect a strategy for the next batch. Its finished results stay visible.</p>
 <p id="recent-selection-status" role="status"></p>
 <div id="recent-cards"></div>
@@ -57,9 +163,9 @@
  <div class="workbench"><div class="eyebrow" id="strategy-family"></div><h2 id="strategy-name"></h2><p id="strategy-description" class="muted"></p>
  <form id="run-form"><div class="form-grid"><label>Dataset<select id="run-dataset" required></select></label><label>Symbols<input id="run-symbols" placeholder="AAPL, MSFT, SPY" required></label><label>From<input id="run-start" type="date" required></label><label>Through<input id="run-end" type="date" required></label></div>
  <p id="holdout-note" class="footnote"></p><h3>Parameters</h3><div id="parameter-fields" class="form-grid"></div>
- <details><summary>Execution and risk</summary><p class="muted">Each run starts with its own virtual balance (default $1,000). Selected stocks share that balance. Sweep variants have separate portfolios. Costs and open-position losses count toward equity.</p><div id="run-risk-fields" class="form-grid"></div></details>
+ <details><summary>Execution and risk</summary><p class="muted">Each run starts with its own virtual balance (default $10,000). Selected stocks share that balance. Sweep variants have separate portfolios. Costs and open-position losses count toward equity.</p><div id="run-risk-fields" class="form-grid"></div></details>
  <label>Experiment name <input id="run-label" placeholder="Optional research note"></label>
- <div class="actions"><button class="primary" type="submit">Run backtest</button><button id="walk-forward" type="button">Walk-forward × 3</button><button id="to-replay" type="button">Open in replay</button><button id="add-allocation" type="button">Add to portfolio</button></div>
+ <div class="actions"><button id="run-backtest" class="primary" type="submit">Run backtest</button><button id="walk-forward" type="button">Walk-forward × 3</button><button id="to-replay" type="button">Open in replay</button><button id="add-allocation" type="button">Add to portfolio</button></div>
  <details class="batch"><summary>Parameter sweep · up to 500 variants</summary><p class="muted">Each variant is saved, including failures. A large sweep increases the chance of finding a lucky result.</p><label for="grid-json">Parameter grid (JSON)</label><textarea id="grid-json" rows="7" spellcheck="false"></textarea><div class="actions"><button id="run-batch" type="button">Run sweep</button><span id="grid-count" class="muted"></span></div></details>
  <details><summary>Final reserved holdout</summary><p class="muted">Freeze one candidate first. This consumes the dataset's one final evaluation, even if it fails. Repeated tuning after seeing it invalidates its purpose.</p><button id="final-holdout" type="button">Evaluate frozen candidate once</button></details>
  </form></div></div>
@@ -69,8 +175,11 @@
 <section id="results" class="page" aria-label="Backtest result"><div class="section-title"><h1 id="result-title">Results</h1><div class="actions"><a id="export-json" class="button hidden" download>Export JSON</a><a id="export-csv" class="button hidden" download>Trades CSV</a></div></div><div id="result-empty" class="empty">Run a strategy, then select a completed experiment.</div><div id="result-content" class="hidden"><p id="result-meta" class="subline"></p><div id="metric-strip" class="metric-strip"></div><div class="result-charts"><div class="chart-panel"><h3>Portfolio equity <span class="legend">Strategy · SPY reference</span></h3><canvas id="equity-chart" aria-label="Portfolio equity and normalized SPY price reference"></canvas></div><div class="chart-panel"><h3>Drawdown</h3><canvas id="drawdown-chart" aria-label="Portfolio drawdown"></canvas></div></div><div id="secondary-metrics" class="metric-strip secondary"></div><details open><summary>Assumptions and data quality</summary><ul id="result-warnings"></ul><p id="result-manifest" class="footnote"></p></details><h3>By year</h3><div class="table-wrap"><table><thead><tr><th>Year</th><th>Net return</th><th>Drawdown within year</th><th>Trades closed</th><th>Win rate</th><th>Costs</th></tr></thead><tbody id="annual-table"></tbody></table></div><h3>Trades</h3><div class="table-wrap"><table><thead><tr><th>Symbol</th><th>Side</th><th>Entry</th><th>Exit</th><th>Net P/L</th><th>Costs</th><th>Hours held</th><th>Recovery hours</th><th>Exit reason</th></tr></thead><tbody id="trades-table"></tbody></table></div></div></section>
 <section id="insiders" class="page" aria-label="Public insider transactions"><div class="section-title"><h1>Insider transactions</h1><button id="refresh-insiders">Refresh</button></div><div class="toolbar"><label>Symbol<input id="insider-filter" type="search" placeholder="Filter ticker or buyer"></label><label>Source<select id="insider-source"><option value="real">Imported filings / snapshots</option><option value="synthetic">Synthetic examples</option><option value="all">All</option></select></label></div><p id="insider-note" class="muted"></p><div class="table-wrap"><table><thead><tr><th>Symbol</th><th>Insider</th><th>Transaction date</th><th>Publicly available</th><th>Code</th><th>Value</th><th>Source</th><th>Eligible</th></tr></thead><tbody id="insiders-table"></tbody></table></div><details><summary>Import public insider transactions</summary><form id="sec-form" class="inline-form"><label>Company CIK<input name="cik" placeholder="0000320193" required inputmode="numeric"></label><label>Recent Form 4 filings<input name="limit" value="10" type="number" min="1" max="25"></label><button>Fetch SEC filings</button></form><p class="footnote">Set SEC_USER_AGENT in .env to your name and contact email. Uses recent filings, not a complete historical archive.</p><form id="insider-csv-form" class="inline-form"><label>Insider CSV<input name="file" type="file" accept=".csv" required></label><button>Import CSV</button></form><p class="footnote">Columns: symbol, insider, transaction_date, shares, price, code, available_at (UTC offset required). Rows without public availability or confirmed code P are excluded from strategies.</p><form id="legacy-form"><label>Existing InsiderData database<input name="path" placeholder="Path to your insider_data.db" required></label><button>Import snapshots read-only</button></form><p class="footnote">Original database stays intact. Legacy snapshots are displayed with unknown availability and are not used as historical trade signals.</p></details></section>
 <section id="data" class="page" aria-label="Market data"><div class="section-title"><h1>Data</h1><button id="generate-sample">Create sample datasets</button></div><div id="datasets-table" class="table-wrap"></div><div class="two-columns"><div><h2>Alpaca history</h2><p class="muted">Set credentials in .env. Historical SIP requests end at least 16 minutes ago; IEX is a partial exchange feed.</p><form id="alpaca-form"><label>Symbols<input name="symbols" value="SPY, QQQ, AAPL, MSFT, NVDA, AMZN" required></label><div class="form-grid"><label>From<input name="start" type="date" value="2023-01-03" required></label><label>Through<input name="end" type="date" required></label><label>Bars<select name="timeframe"><option value="1Day">Daily</option><option value="5Min">5 minute</option><option value="1Min">1 minute</option></select></label><label>Feed<select name="feed"><option value="sip">SIP historical</option><option value="iex">IEX</option></select></label></div><button class="primary">Download dataset</button></form></div><div><h2>CSV import</h2><p class="muted">Bring historical bars from another source. Imported dates, adjustment and session boundaries must be verified.</p><form id="bar-csv-form"><label>Name<input name="name" placeholder="Provider / universe / dates" required></label><label>Bars<select name="timeframe"><option value="1Day">Daily</option><option value="5Min">5 minute</option><option value="1Min">1 minute</option></select></label><label>CSV file<input name="file" type="file" accept=".csv" required></label><button>Import dataset</button></form><p class="footnote">symbol,time,open,high,low,close,volume,session,session_end<br>time is bar start; session_end is the exchange close. Both timestamps need UTC offsets. Download a format example below.</p><button id="sample-csv">Download CSV example</button></div></div><h3>Historical data audit</h3><p class="muted">Check US session dates, early closes, missing bars and timestamp boundaries. This checks structure, not independent price accuracy.</p><div class="inline-form"><label>Dataset<select id="audit-dataset"></select></label><button id="audit-data">Audit dataset</button></div><div id="audit-output"></div><h3>Background tasks</h3><div id="task-list"></div></section>
-<section id="replay" class="page" aria-label="Session replay"><div class="section-title"><h1>Session replay</h1><button id="advance-replay" disabled>Advance one session →</button></div><p class="muted">A local rehearsal on stored data. Each step reveals one session and retains open positions. It is not live paper execution and never submits broker orders.</p><div id="replay-empty" class="empty">Choose a strategy and select “Open in replay”.</div><div id="replay-content" class="hidden"><p id="replay-caption" class="subline"></p><div class="chart-panel"><h3>Replay equity</h3><canvas id="replay-chart" aria-label="Session replay equity"></canvas></div><div id="replay-positions"></div></div><details><summary>Read-only paper account and quotes</summary><p class="muted">Connections only read Alpaca paper or Trading 212 demo endpoints. Latest IEX quotes are not consolidated market prices.</p><div class="actions"><button id="paper-account">Read Alpaca paper account</button><button id="trading212-demo">Read Trading 212 demo</button><button id="latest-quotes">Read latest IEX quotes</button></div><pre id="connection-result"></pre></details></section>
-<section id="portfolio" class="page" aria-label="Combined portfolio"><div class="section-title"><h1>Combined portfolio</h1></div><p class="muted">In Strategies, configure a strategy and select Add to portfolio. Add 2–5 allocations using the same dataset and dates. Divide one total balance between them; unused cash stays in each allocation. Minimum $100 per allocation.</p><div class="form-grid compact"><label>Total starting capital (USD)<input id="portfolio-capital" type="number" min="200" value="1000"></label><label>Experiment name<input id="portfolio-label" value="Combined portfolio"></label></div><div id="allocation-list" class="table-wrap"></div><p class="footnote">Weights must total 100%. Position limits and drawdown halts apply separately to each allocation. No rebalancing, shared cash borrowing or order netting. Exploratory dates only.</p><button id="run-portfolio" class="primary">Run combined test</button><div id="portfolio-note" class="subline"></div></section>
+<section id="replay" class="page" aria-label="Session replay"><div class="section-title"><h1>Session replay</h1><button id="advance-replay" disabled>Advance one session →</button></div><p class="muted">A local rehearsal on stored data. Each step reveals one session and retains open positions. It is not live paper execution and never submits broker orders.</p><div id="replay-empty" class="empty">Choose a strategy and select “Open in replay”.</div><div id="replay-content" class="hidden"><p id="replay-caption" class="subline"></p><div class="chart-panel"><h3>Replay equity</h3><canvas id="replay-chart" aria-label="Session replay equity"></canvas></div><div id="replay-positions"></div></div><details><summary>Read-only paper account and quotes</summary><p class="muted">Connections only read Alpaca paper or Trading 212 demo endpoints. Latest IEX quotes are not consolidated market prices.</p><div class="actions"><button id="paper-account">Read Alpaca paper account</button><button id="trading212-demo">Read Trading 212 demo</button><button id="latest-quotes">Read latest IEX quotes</button></div><pre id="connection-result"></pre></details><details><summary>Signal observation watchlist</summary><p class="muted">Opening EMA signals on completed five-minute bars. This watchlist only observes signals.</p>
+<form id="worker-form"><div class="form-grid"><label>Tickers<input id="worker-symbols" placeholder="AAPL, JPM, XOM" required></label><label>First session<input type="date" id="worker-start" required></label><label>Feed<select id="worker-feed"><option value="iex">IEX</option><option value="sip">Delayed SIP</option></select></label></div><button id="worker-save">Save watchlist</button></form>
+<div class="actions"><button data-worker="once">Check once</button><button data-worker="start">Start five-minute loop</button><button data-worker="stop">Stop after current check</button></div>
+<p id="worker-state" role="status"></p><div class="table-wrap"><table><thead><tr><th>Ticker</th><th>Last completed bar</th><th>Decision</th><th>Latest signal</th></tr></thead><tbody id="worker-rows"></tbody></table></div></details></section>
+<section id="portfolio" class="page" aria-label="Combined portfolio"><div class="section-title"><h1>Combined portfolio</h1></div><p class="muted">In Strategies, configure a strategy and select Add to portfolio. Add 2–5 allocations using the same dataset and dates. Divide one total balance between them; unused cash stays in each allocation. Minimum $100 per allocation.</p><div class="form-grid compact"><label>Total starting capital (USD)<input id="portfolio-capital" type="number" min="200" value="10000"></label><label>Experiment name<input id="portfolio-label" value="Combined portfolio"></label></div><div id="allocation-list" class="table-wrap"></div><p class="footnote">Weights must total 100%. Position limits and drawdown halts apply separately to each allocation. No rebalancing, shared cash borrowing or order netting. Exploratory dates only.</p><button id="run-portfolio" class="primary">Run combined test</button><div id="portfolio-note" class="subline"></div></section>
 <section id="database" class="page" aria-label="Local database">
 <div class="section-title"><h1>Database</h1><button id="refresh-database" type="button">Refresh</button></div>
 <h2>Saved batch reports</h2>
@@ -88,14 +197,90 @@
 <div id="database-stats"></div><pre id="database-path"></pre>
 <p class="footnote">Stop QuantLab before copying the whole var folder as a backup so it includes both the database and the full results.</p>
 </details></section>
-<section id="worker" class="page" aria-label="Signal worker">
-<h1>Worker</h1><h2>Automated Alpaca paper portfolio</h2>
-<p>AAPL · AMZN · SPY</p>
-<p class="muted">Price mean reversion · Close to next open · Fixed cash profit target ($5) · Weekend close to open · Opening candle EMA 12</p>
-<label>Minimum cash reserve (%) <input id="basket-reserve" type="number" min="20" max="90" step="1" value="40"></label>
-<p id="basket-budget"></p>
-<div class="actions"><button id="basket-start" class="primary">Start automatic paper trading</button><button id="basket-stop">Stop monitoring</button></div>
-<p id="basket-status" role="status"></p><p class="footnote">Long-only. Checks IEX quotes every 20 seconds during regular sessions. Overnight entries run near the close and exits after the open. Stops and targets need this server awake. Stopping leaves existing positions and submitted orders in the paper account.</p>
+<section id="worker" class="page" aria-label="Paper Worker">
+<div class="section-title"><h1>Paper Worker</h1><div class="actions"><span class="muted">Alpaca Paper · IEX</span><button type="button" id="worker-show-controls">Session controls</button></div></div>
+<section class="worker-funds" aria-labelledby="worker-funds-title">
+ <div class="section-title"><h2 id="worker-funds-title">Paper account funds</h2><button type="button" id="basket-read-budget">Read Alpaca Paper balance</button></div>
+ <div class="funds-track" aria-hidden="true"><i></i><i></i><i></i></div>
+ <div class="funds-values">
+  <div><span>Net invested</span><strong>—</strong></div><div><span>Cash in reserve</span><strong>—</strong></div><div><span>Broker cash above reserve</span><strong>—</strong></div><div><span>Total cash</span><strong>—</strong></div><div><span>Account equity</span><strong>—</strong></div>
+ </div>
+ <small id="worker-funds-note">Read the paper balance to see account funds.</small>
+ <div id="worker-balance-status" role="status"></div>
+</section>
+<p id="basket-status" role="status">Loading Worker status…</p>
+<p id="monthly-basket-status" class="muted"></p>
+<div id="weekly-basket-status" class="muted"></div>
+<section id="recovery-panel" class="worker-daily" aria-labelledby="recovery-heading" hidden>
+  <div class="section-title"><h2 id="recovery-heading">Insider recovery</h2><strong id="recovery-stamp"></strong></div>
+  <p id="recovery-state" role="status"></p>
+  <div id="recovery-positions"></div>
+  <div class="recovery-scroll"><table><thead><tr><th>Stock</th><th>Filed</th><th>Purchase</th><th>vs SPY · 20 days</th><th>Weak metrics</th><th>Decision</th></tr></thead><tbody id="recovery-events"></tbody></table></div>
+  <h3>Parallel simulations</h3>
+  <p id="recovery-asof" class="muted"></p>
+  <div id="recovery-models"></div>
+</section>
+<section class="worker-daily" aria-labelledby="worker-daily-title">
+ <div class="section-title"><h2 id="worker-daily-title">Daily report</h2><button type="button" id="worker-daily-save">Refresh report</button></div>
+ <div class="worker-filters">
+  <label>Report date (Helsinki)<input id="worker-daily-day" type="date"></label>
+  <label>Saved reports<select id="worker-daily-archive"><option value="">Choose a saved date</option></select></label>
+ </div>
+ <p id="worker-daily-status" class="muted" role="status"></p>
+ <div id="worker-daily-content" hidden>
+  <div id="worker-daily-summary" class="worker-metrics"></div>
+  <p class="footnote">Realized P/L uses recorded fills and estimated fees for the selected Helsinki day. Open positions are listed separately at cost.</p>
+  <details>
+   <summary>Strategy results and fills</summary>
+   <div class="table-wrap worker-daily-table"><table><thead><tr><th>Strategy</th><th>Signals</th><th>Orders submitted</th><th>Buy fills</th><th>Sell fills</th><th>Realized P/L before fees</th><th>Est. fees</th></tr></thead><tbody id="worker-daily-strategies"></tbody></table></div>
+   <div class="table-wrap worker-daily-table"><table><thead><tr><th>Fill time</th><th>Stock</th><th>Strategy</th><th>Side</th><th>Shares</th><th>Price</th><th>Value</th><th>Realized P/L before fees</th><th>Reason</th></tr></thead><tbody id="worker-daily-fills"></tbody></table></div>
+  </details>
+  <details>
+   <summary>Open positions and Worker decisions</summary>
+   <h3>Open at report cutoff</h3>
+   <div class="table-wrap worker-daily-table"><table><thead><tr><th>Stock</th><th>Strategy</th><th>Shares</th><th>Cost</th></tr></thead><tbody id="worker-daily-holdings"></tbody></table></div>
+   <h3>Decision counts</h3>
+   <div class="table-wrap worker-daily-table"><table><thead><tr><th>Decision</th><th>Count</th></tr></thead><tbody id="worker-daily-decisions"></tbody></table></div>
+   <h3>Recent signals and submissions</h3>
+   <div class="table-wrap worker-daily-table"><table><thead><tr><th>Time</th><th>Event</th><th>Stock</th><th>Strategy</th><th>Reason</th></tr></thead><tbody id="worker-daily-activity"></tbody></table></div>
+   <a id="worker-daily-journal">Download full day journal</a>
+  </details>
+ </div>
+</section>
+<fieldset id="basket-research" tabindex="-1">
+ <legend>Staged research entries</legend>
+ <p id="basket-research-status" class="muted"></p><ul id="basket-research-list"></ul>
+ <div id="basket-research-options" hidden><label><input id="basket-include-research" type="checkbox"> Include these stocks and strategies when I start the Paper Worker</label><label><input id="basket-research-only" type="checkbox" disabled> Use only staged entries for new buys</label></div>
+</fieldset>
+<div class="section-title"><h2>Worker alerts</h2><button type="button" id="worker-desktop-alerts" hidden>Enable desktop alerts</button></div>
+<p id="worker-alert-status" class="muted"></p>
+<div class="table-wrap worker-alert-table"><table><thead><tr><th>Time (Helsinki)</th><th>Event</th><th>Stock</th><th>Strategy</th><th>Reason</th></tr></thead><tbody id="worker-alert-rows"></tbody></table></div>
+<div class="worker-metrics">
+ <div><span>Strategies online</span><strong id="worker-online-count">—</strong></div>
+ <div><span>Stocks in entry scope</span><strong id="worker-scope-count">—</strong></div>
+ <div><span>Waiting for signal</span><strong id="worker-signal-count">—</strong></div>
+ <div><span>US regular session</span><strong id="worker-market-state">—</strong><small id="worker-market-next"></small></div>
+</div>
+<h2>Entry sizing</h2>
+<div id="basket-size-bar" class="worker-sizing"></div>
+<p id="basket-budget" class="muted" role="status"></p>
+<h2>Strategy status</h2>
+<div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Status</th><th>Strategy cap</th><th>Stocks it can monitor for buys</th><th>Entry timing (New York)</th></tr></thead><tbody id="worker-strategy-status"></tbody></table></div>
+<h2>Stock checks</h2>
+<p class="muted">Stocks in scope can be evaluated for new buys. An entry still requires the strategy’s conditions, a fresh quote, and room in the paper account.</p>
+<p class="footnote">Buy and hold fills once per stock and paper account. Other strategies can enter at most once per stock per session and may enter again on a later session when they have no position. Two enabled strategies can own separate positions in the same stock.</p>
+<div class="worker-filters">
+ <label>Stock<select id="worker-filter-stock"><option value="">All stocks</option></select></label>
+ <label>Strategy<select id="worker-filter-strategy"><option value="">All strategies</option></select></label>
+ <label>Status<select id="worker-filter-state"><option value="">All statuses</option></select></label>
+</div>
+<div class="table-wrap worker-stock-table"><table><thead><tr><th>Stock</th><th>Strategy</th><th>Entry scope</th><th>Status</th><th>Planned buy</th><th>Latest decision</th><th>Last checked (Helsinki)</th></tr></thead><tbody id="worker-stock-status"></tbody></table></div>
+<h2 id="worker-session-controls" tabindex="-1">Paper session controls</h2>
+<label>Minimum cash reserve (%) <input id="basket-reserve" type="number" min="10" max="90" step="1" value="10"></label>
+<p class="footnote"><a href="/#dataroma">Stage a stock with Buy and hold from Insider buy ratings</a>. <strong>In use</strong> counts stocks assigned to the running Worker or held under that strategy.</p>
+<div class="actions"><button id="basket-start" class="primary" disabled>Start automatic paper trading</button><button id="basket-stop" disabled>Stop monitoring</button></div>
+<div id="worker-command-status" role="status"></div>
+<p class="footnote">Long-only. Checks IEX quotes about every 20 seconds. <strong id="dashboard-lifetime">Closing the last QuantLab tab stops monitoring and shuts down the server.</strong> Stopping leaves existing positions and submitted orders in the paper account.</p>
 <h2>Strategy performance</h2>
 <p class="footnote">All recorded worker fills for the current or last used paper account · USD. Net combines closed and open P/L less estimated fees on executed orders. Open shares use the last recorded IEX bid. Future exit fees and FX are excluded.</p>
 <div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Realized</th><th>Unrealized</th><th>Est. fees</th><th>Net P/L</th></tr></thead><tbody id="strategy-performance"></tbody></table></div>
@@ -103,7 +288,7 @@
 <div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Stock</th><th>Shares</th><th>Entry ($)</th><th>Bid ($)</th><th>Quote time · Helsinki</th><th>Held for (approx.)</th><th>Open P/L ($)</th></tr></thead><tbody id="strategy-holdings"></tbody></table></div>
 <p class="footnote">Holding time starts at the first observed fill. Fee estimate uses Alpaca’s Nov 17, 2026 direct retail equity schedule and allocates daily regulatory fees across strategies.</p>
 <details><summary>Exit comparison · fixed $5 vs factor residual</summary>
-<p>Two simulated $1,000 portfolios share AAPL and AMZN opening entries of up to $490 each. A ticker becomes eligible again when both portfolios are flat. Each uses the same 3× ATR stop and 60-session limit.</p>
+<p>Two simulated $10,000 portfolios share AAPL and AMZN opening entries of up to $4,900 each. A ticker becomes eligible again when both portfolios are flat. Each uses the same 3× ATR stop and 60-session limit.</p>
 <p class="footnote">Alpaca IEX five-minute bars · latest 80 completed sessions. At entry, fit the preceding 60 daily returns to SPY and the sector ETF (XLK or XLY). Sell on a cumulative residual above the historical daily 90th percentile. Signals execute at the next available bar open. Costs include modeled spread, slippage and estimated regulatory fees.</p>
 <button id="factor-run" type="button">Run paired replay</button>
 <p id="factor-status" role="status"></p>
@@ -111,14 +296,53 @@
 </details>
 <h3>Recent orders</h3>
 <p id="basket-orders-pnl" class="muted"></p>
-<div class="table-wrap"><table><thead><tr><th>Session</th><th>Fill time (Helsinki)</th><th>Strategy</th><th>Stock</th><th>Order</th><th>Status</th><th>Filled shares</th><th>Avg fill ($)</th><th>Realized P/L before fees</th><th>Reason</th></tr></thead><tbody id="basket-orders"></tbody></table></div>
-<h3>Live worker activity</h3><a class="button" target="_blank" rel="noopener" href="/#worker">Open Worker in separate tab</a>
-<form action="/api/worker-journal" method="get" class="inline-form"><label>Activity date (Helsinki)<input id="journal-day" type="date" name="day" required></label><button>Download activity CSV</button></form><p class="footnote">Latest 90 events · Helsinki time · refreshes every few seconds while this tab is open</p><div id="basket-events"></div><details><summary>Last check by stock and strategy</summary><div id="basket-pairs"></div></details><h2>Signal observation</h2><p class="muted">Opening EMA · completed five-minute bars · signals only. Keep the QuantLab server running. Use either these controls or the PowerShell loop.</p>
-<form id="worker-form"><div class="form-grid"><label>Tickers<input id="worker-symbols" placeholder="AAPL, JPM, XOM" required></label><label>First session<input type="date" id="worker-start" required></label><label>Feed<select id="worker-feed"><option value="iex">IEX</option><option value="sip">Delayed SIP</option></select></label></div><button id="worker-save">Save watchlist</button></form>
-<div class="actions"><button data-worker="once">Check once</button><button data-worker="start">Start five-minute loop</button><button data-worker="stop">Stop after current check</button></div>
-<p id="worker-state" role="status"></p><div class="table-wrap"><table><thead><tr><th>Ticker</th><th>Last completed bar</th><th>Decision</th><th>Latest signal</th></tr></thead><tbody id="worker-rows"></tbody></table></div></section>
+<div class="table-wrap"><table><thead><tr><th>Session</th><th>Fill time (Helsinki)</th><th>Strategy</th><th>Stock</th><th>Order</th><th>Status</th><th>Filled shares</th><th>Avg fill ($)</th><th>Fill value before fees</th><th>Realized P/L before fees</th><th>Reason</th></tr></thead><tbody id="basket-orders"></tbody></table></div>
+<h3>Research collection</h3>
+<button type="button" id="research-refresh">Refresh research sources</button> <a class="button" href="/#research">Browse research data</a> <a class="button" href="/#dataroma">Dataroma scoring</a>
+<p id="research-refresh-status" role="status"></p>
+<ul id="research-refresh-results"></ul>
+</section>
+<section id="live-worker" class="page" aria-label="Live Worker">
+  <div class="lw-row lw-head">
+    <h1>Live Worker</h1><span id="lw-status">Connecting…</span>
+    <div class="lw-actions">
+      <a class="button" href="#worker">Worker controls</a>
+      <button id="lw-pause" type="button" aria-pressed="false">Pause updates</button>
+      <a class="button" target="_blank" rel="noopener" href="/#live-worker">Open in new tab ↗</a>
+    </div>
+  </div>
+  <div id="lw-notice" role="status"></div>
+  <div class="lw-panel lw-cycle">
+    <div class="lw-row"><h2 id="lw-check">Latest check</h2><span id="lw-when"></span></div>
+    <p id="lw-summary">Reading the local Worker…</p>
+    <div id="lw-stages" aria-label="Execution steps"></div>
+    <div class="lw-row lw-meta"><span id="lw-next"></span><span id="lw-sync"></span></div>
+  </div>
+  <div class="lw-columns">
+    <div class="lw-panel lw-feed">
+      <div class="lw-row"><h2>Activity</h2>
+        <input id="lw-search" type="search" aria-label="Filter activity" placeholder="Ticker, strategy or reason…">
+      </div>
+      <div id="lw-filters" role="group" aria-label="Activity type">
+        <button data-filter="all">All</button><button data-filter="decision">Decisions</button>
+        <button data-filter="signal">Signals</button><button data-filter="order">Orders</button>
+        <button data-filter="worker">System</button>
+      </div>
+      <div id="lw-events" tabindex="0" aria-label="Recent activity, newest first"></div>
+      <div id="lw-scope" class="lw-meta"></div>
+    </div>
+    <div class="lw-panel lw-inspector">
+      <div class="lw-row"><h2>Inspector</h2><button id="lw-follow" hidden>Follow latest</button></div>
+      <div id="lw-detail"></div>
+    </div>
+  </div>
+  <form action="/api/worker-journal" method="get" class="inline-form">
+    <label>Activity date (Helsinki)<input id="journal-day" type="date" name="day" required></label>
+    <button>Download activity CSV</button>
+  </form>
+</section>
 <section id="settings" class="page" aria-label="Research settings"><div class="section-title"><h1>Settings</h1><span class="muted">Defaults saved in this browser</span></div><form id="settings-form"><div id="settings-fields" class="form-grid compact"></div><button class="primary">Save defaults</button><button type="button" id="reset-settings">Reset defaults</button></form><div class="two-columns"><div><h3>Connections</h3><div id="connection-status"></div><p class="muted">Credentials stay in the local .env file and are never returned to the browser.</p><p class="footnote">Create .env in the project folder. Alpaca keys should belong to a paper account. This application has no live order route.</p></div><div><h3>Research rules</h3><p class="muted">The final 20% of each dataset is reserved for one frozen evaluation. Sweep variants and walk-forward folds are all recorded. Ranking historical winners does not establish predictive ability.</p><p class="footnote">Currency is USD for the bundled sample and Alpaca imports. A €5 goal requires an explicit FX model, which is not implemented. Data is stored under var/; preserve it to retain experiment history.</p></div></div></section>
 </main><footer><span>QuantLab / 0.1</span><span id="footer-status">Local workspace · paper only</span></footer>
 <div id="toast" role="status" aria-live="polite" class="hidden"></div>
-<dialog id="chart-dialog"><div class="section-title"><h2 id="dialog-title"></h2><button id="close-dialog" aria-label="Close enlarged chart">Close</button></div><canvas id="dialog-chart" aria-label="Enlarged stock price chart"></canvas><p id="dialog-caption" class="footnote"></p></dialog>
+<dialog id="chart-dialog" aria-labelledby="dialog-title"><div class="section-title"><h2 id="dialog-title"></h2><button id="close-dialog" aria-label="Close enlarged chart">Close</button></div><canvas id="dialog-chart" aria-label="Enlarged stock price chart"></canvas><p id="dialog-caption" class="footnote"></p></dialog>
 </body></html>

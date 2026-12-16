@@ -1,0 +1,305 @@
+import json
+import sys
+import unittest
+from collections import Counter
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+from test_research import temporary
+
+from quantlab.paper_basket import (
+    DEFAULT_RESERVE,
+    EXIT_ONLY,
+    MAX_SIZING_EQUITY,
+    STRATEGY_LIMITS,
+    PaperBasket,
+)
+from quantlab.storage import Store
+from quantlab.worker_weekly import FOLLOW, JOINT, MIX, START, Weekly, make_plan, week_dates
+
+
+class WeeklyPaperTest(unittest.TestCase):
+    def setUp(self):
+        self.store = Store(self.enterContext(temporary()))
+        self.folder = self.store.root / "weekly-paper"
+        self.folder.mkdir()
+        (self.folder / "members.json").write_text("{}")
+        self.peers = list("BCDEFGHI")
+        groups = [
+            ("A", "B", self.peers),
+            ("J", "K", list("KLMNOPQR")),
+            ("S", "T", list("TUVWXYZ") + ["ZZ"]),
+        ]
+        decision = (groups, list("AJSUVX"), list("BKTLMP"), list("ABCDEFGHIJKLMNOPQRST"))
+        plan = make_plan(START, decision, "test")
+        (self.folder / f"{START}.json").write_text(json.dumps(plan))
+        self.worker = PaperBasket(self.store)
+        self.broker = Mock()
+        self.stamp = "2026-12-14T14:31:20+00:00"
+        self.positions = Counter()
+        self.orders = []
+        self.broker.order.side_effect = self.orders.append
+        self.broker.get.side_effect = self.get
+        self.broker.quotes.side_effect = lambda names: {
+            "quotes": {s: dict(t=self.stamp, bp=99, ap=100) for s in names}
+        }
+        self.broker.history.side_effect = self.history
+        self.equity = 100000
+        self.blocked = set()
+
+    def history(self, names, start, end, frame, feed, **kwargs):
+        if frame == "1Min":
+            self.assertEqual((start, end, feed, kwargs["adjustment"]), (START, START, "iex", "raw"))
+            return [SimpleNamespace(symbol=s, session=START, time=START+"T14:30:00Z", open=100)
+                    for s in names]
+        if feed != "sip":
+            return []
+        return [
+            SimpleNamespace(
+                symbol=s, session=day, close=90 if day == START and s in "ABCDEFGHI" else 100
+            )
+            for s in names
+            for day in ("2026-12-11", START)
+            if start <= day <= end
+        ]
+
+    def get(self, path):
+        if path == "/account":
+            return dict(id="test", equity=str(self.equity), cash=str(self.equity))
+        if path == "/clock":
+            return dict(is_open=True, timestamp=self.stamp)
+        if path.startswith("/assets/"):
+            return dict(status="active", tradable=True, fractionable=path[8:] not in self.blocked)
+        if path == "/positions":
+            return [dict(symbol=s, qty=str(q)) for s, q in self.positions.items()]
+        if path.startswith("/orders:"):
+            return dict(status="filled", filled_qty="1", filled_avg_price="108.20")
+        return []
+
+    def settle(self):
+        for order in self.orders:
+            self.positions[order["symbol"]] += 1 if order["side"] == "buy" else -1
+        self.orders.clear()
+        self.worker.cycle(self.broker)
+
+    def test_portfolio_limits_and_retired_staging(self):
+        self.assertEqual(MAX_SIZING_EQUITY, 10_000)
+        reserve = MAX_SIZING_EQUITY * DEFAULT_RESERVE / 100
+        self.assertEqual(sum(STRATEGY_LIMITS.values()) + reserve, MAX_SIZING_EQUITY)
+        for strategy in EXIT_ONLY:
+            with self.assertRaises(ValueError):
+                self.worker.accept_research_pairs([dict(strategy=strategy, symbol="SPY")])
+
+    def test_over_budget_migration_only_releases_confirmed_sales(self):
+        with self.store.connect() as db:
+            for symbol in ("AAPL", "AMZN", "SPY", "GPI"):
+                self.positions[symbol] = 1
+                manual = symbol == "GPI"
+                db.execute("INSERT INTO paper_basket_orders VALUES (?,?,?,?,?,?,?,?,?,?,?)", (
+                    "legacy-" + symbol, "test", "buy_hold" if manual else "overnight", symbol,
+                    "2026-12-10", "buy", "filled", "1", "257.89" if manual else "9975", 0, "legacy",
+                ))
+        self.worker.cycle(self.broker)
+        self.assertEqual(sorted((o["side"], o["symbol"]) for o in self.orders),
+                         [("sell", s) for s in ("AAPL", "AMZN", "SPY")])
+        self.assertEqual(self.worker.account_summary["available"], 0)
+        self.settle()
+        self.assertEqual(self.positions["GPI"], 1)
+        self.assertEqual(self.worker.account_summary["invested"], 257.89)
+        self.assertEqual(len(self.orders), 18)
+        self.assertTrue(all(o["side"] == "buy" for o in self.orders))
+        self.assertEqual(sum(float(o["notional"]) for o in self.orders), 4500)
+
+    def test_three_books_shared_ownership_restart_and_scheduled_exit(self):
+        self.worker.cycle(self.broker)
+        self.assertEqual(len(self.orders), 18)
+        self.assertTrue(all(o["side"] == "buy" for o in self.orders))
+        self.assertEqual(Counter(o["notional"] for o in self.orders), {"200.00": 6, "250.00": 6, "300.00": 6})
+        self.assertEqual(len({o["client_order_id"] for o in self.orders}), 18)
+        self.settle()
+        self.assertEqual(self.positions["B"], 3)
+        self.assertFalse(self.orders)
+        self.worker = PaperBasket(self.store)
+        self.worker.cycle(self.broker)
+        self.assertFalse(self.orders)
+        self.stamp = "2026-12-15T14:30:05+00:00"
+        self.worker.cycle(self.broker)
+        self.assertEqual({o["symbol"] for o in self.orders}, {"A", "B"})
+        self.assertTrue(all(o["side"] == "sell" and o["qty"] == "1" for o in self.orders))
+        self.settle()
+        self.assertEqual(self.positions["B"], 2)
+        self.assertFalse(self.orders)
+        self.stamp = "2026-12-18T20:56:00+00:00"
+        self.worker.cycle(self.broker)
+        weekly = [o for o in self.orders if o["side"] == "sell"]
+        self.assertEqual(len(weekly), 16)
+        self.assertTrue(all(o["position_intent"] == "sell_to_close" for o in weekly))
+        self.assertFalse(self.worker.view()["monthly_strategy"]["enabled"])
+
+    def test_no_late_buys_and_research_only(self):
+        self.stamp = "2026-12-14T14:45:00+00:00"
+        self.worker.cycle(self.broker)
+        self.assertFalse(self.orders)
+        self.worker.research_only = True
+        self.stamp = "2026-12-14T14:38:01+00:00"
+        self.worker.cycle(self.broker)
+        self.assertFalse(self.orders)
+
+    def test_caps_and_fractionability(self):
+        self.equity = 500
+        self.blocked.add("B")
+        self.worker.cycle(self.broker)
+        self.assertTrue(self.orders)
+        self.assertNotIn("B", [o["symbol"] for o in self.orders])
+        self.assertLessEqual(sum(float(o["notional"]) for o in self.orders), 450)
+        self.assertLessEqual(max(float(o["notional"]) for o in self.orders), 50)
+
+    def test_wait_for_completed_open_bar_then_recheck_band_and_enforce_limit(self):
+        self.stamp = START + "T14:30:59Z"
+        self.worker.cycle(self.broker)
+        self.assertFalse(self.orders)
+        self.assertFalse(any(c.args[3] == "1Min" for c in self.broker.history.call_args_list))
+        self.stamp = START + "T14:38:00Z"
+        asks = {"A": 101.01, "J": 98.99, "S": 99, "B": 101}
+        self.broker.quotes.side_effect = lambda symbols: {"quotes": {
+            s: dict(t=self.stamp, bp=98, ap=asks.get(s, 100)) for s in symbols
+        }}
+        self.worker.cycle(self.broker)
+        placed = {o["symbol"] for o in self.orders}
+        self.assertTrue({"B", "S"} <= placed)
+        self.assertFalse({"A", "J"} & placed)
+        self.assertTrue(all(o["limit_price"] == "101.00" and o["type"] == "limit"
+                            and o["time_in_force"] == "day" for o in self.orders))
+        asks.clear()
+        self.stamp = START + "T14:44:20Z"
+        self.settle()
+        self.assertEqual({o["symbol"] for o in self.orders}, {"A", "J"})
+
+    def test_time_spent_writing_intent_cannot_extend_the_entry_window(self):
+        self.stamp = START + "T14:44:59Z"
+        journal = self.worker.journal
+        with patch("quantlab.paper_basket.monotonic", return_value=100) as clock:
+            def slow_write(kind, *args, **kwargs):
+                if kind == "intent":
+                    clock.return_value += 2
+                return journal(kind, *args, **kwargs)
+            self.worker.journal = slow_write
+            self.worker.cycle(self.broker)
+        self.assertFalse(self.orders)
+        with self.store.connect() as db:
+            self.assertEqual([r[0] for r in db.execute("SELECT status FROM paper_basket_orders")], ["canceled"])
+
+    def test_open_never_uses_later_or_wrong_day_bars(self):
+        def missing(*args, **kwargs):
+            bars = self.history(*args, **kwargs)
+            if args[3] == "1Min":
+                for bar in bars:
+                    if bar.symbol == "A":
+                        bar.time = START + "T14:31:00Z"
+                    elif bar.symbol == "B":
+                        bar.session = "2026-12-11"
+                    else:
+                        bar.open = 0
+            return bars
+        self.broker.history.side_effect = missing
+        self.worker.cycle(self.broker)
+        self.assertFalse(self.orders)
+
+    def test_partial_exit_releases_only_confirmed_room_and_keeps_same_symbol_blocked(self):
+        self.stamp = START + "T14:38:00Z"
+        self.positions["B"] = 88
+        with self.store.connect() as db:
+            for cid, side, status, qty in [("prior","buy","filled","100"), ("pending","sell","new","0")]:
+                db.execute("INSERT INTO paper_basket_orders VALUES (?,?,?,?,?,?,?,?,?,?,?)", (
+                    cid, "test", "overnight", "B", "2026-12-10", side, status, qty, "100", 0, "test",
+                ))
+        extra = []
+        def get(path):
+            if path.startswith("/orders:"):
+                return dict(id="order1", status="partially_filled", filled_qty="12", filled_avg_price="101")
+            if path.startswith("/orders?status=open"):
+                return [dict(client_order_id="pending", symbol="B", side="sell"), *extra]
+            return self.get(path)
+        self.broker.get.side_effect = get
+        for order in [dict(symbol="Q",side="buy"), dict(symbol="Q"), dict(symbol="Q",side="sell")]:
+            extra[:] = [order]
+            self.worker.cycle(self.broker)
+            self.assertFalse(self.orders)
+        extra.clear()
+        self.worker.cycle(self.broker)
+        self.assertEqual(self.worker.account_summary["invested"], 8800)
+        self.assertEqual(sum(float(o["notional"]) for o in self.orders), 200)
+        self.assertTrue(all(o["symbol"] != "B" for o in self.orders))
+        self.assertEqual(self.worker.account_summary["available"], 0)
+        self.assertEqual(self.worker.pair_status[FOLLOW, "B"]["state"], "blocked")
+
+    def test_cancel_only_unfilled_weekly_remainder_at_deadline(self):
+        with self.store.connect() as db:
+            db.execute("INSERT INTO paper_basket_orders VALUES (?,?,?,?,?,?,?,?,?,?,?)", (
+                "partial", "test", FOLLOW, "B", START, "buy", "new", "0", "0", 0, "test",
+            ))
+        self.broker.get.side_effect = lambda path: (
+            dict(id="order1", status="partially_filled", filled_qty="1", filled_avg_price="100")
+            if path.startswith("/orders:") else self.get(path))
+        self.stamp = START + "T14:44:50Z"
+        self.worker.cycle(self.broker)
+        self.broker.cancel.assert_not_called()
+        self.stamp = START + "T14:45:00Z"
+        self.worker.cycle(self.broker)
+        self.broker.cancel.assert_called_once_with("order1")
+        self.assertEqual(self.worker.account_summary["invested"], 100)
+        self.assertFalse(self.orders)
+
+    def test_holidays_and_old_lots(self):
+        self.assertEqual(week_dates("2026-12-21")[-1], "2026-12-24")
+        self.assertEqual(week_dates("2027-01-18")[0], "2027-01-19")
+        weekly = Weekly(self.store.root)
+        for strategy in (FOLLOW, MIX, JOINT):
+            self.assertTrue(weekly.exit(strategy, "B", START, "2026-12-21", 390))
+            self.assertFalse(weekly.exit(strategy, "B", START, "2026-12-18", 6))
+
+    def test_adaptive_isolated_paper_book(self):
+        from quantlab.worker_weekly import ADAPTIVE
+
+        folder = self.folder / "adaptive"
+        folder.mkdir()
+        plan = dict(
+            entry=START,
+            signal="2026-12-11",
+            source="test",
+            choice="vote",
+            books=dict(pairs=list("ABJKST"), vote=list("ABCDUV")),
+            history=[
+                dict(week=w, vote=1, pairs=0)
+                for w in ["2026-11-20", "2026-11-27", "2026-12-04", "2026-12-11"]
+            ],
+        )
+        path = folder / f"{START}.json"
+        path.write_text(json.dumps(plan))
+        self.worker = PaperBasket(self.store)
+        self.worker.cycle(self.broker)
+        self.assertEqual(len(self.orders), 24)
+        self.assertEqual(len({o["client_order_id"] for o in self.orders}), 24)
+        self.assertEqual(Counter(o["notional"] for o in self.orders),
+                         {"200.00": 6, "250.00": 6, "300.00": 6, "500.00": 6})
+        self.assertEqual(self.worker.account_summary["available"], 1500)
+        self.settle()
+        self.worker = PaperBasket(self.store)
+        self.worker.cycle(self.broker)
+        self.assertFalse(self.orders)
+        self.assertEqual(self.worker.view()["weekly"]["plan"]["picks"][ADAPTIVE], list("ABCDUV"))
+        self.stamp = "2026-12-15T14:30:05+00:00"
+        self.worker.cycle(self.broker)
+        self.assertEqual(len(self.orders), 2)
+        self.settle()
+        self.stamp = "2026-12-18T20:56:00+00:00"
+        self.worker.cycle(self.broker)
+        self.assertEqual(sum(o["side"] == "sell" for o in self.orders), 22)
+        plan["choice"] = "pairs"
+        path.write_text(json.dumps(plan))
+        weekly = Weekly(self.store.root)
+        self.assertEqual(len(weekly.plan["picks"]), 3)
+        self.assertTrue(weekly.view(False)["issue"])

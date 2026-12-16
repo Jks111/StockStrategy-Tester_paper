@@ -1,4 +1,4 @@
-"""Integration check: all 15 modules and a 200-variant synthetic sweep."""
+"""Integration check for sample-compatible strategies and a 200-variant synthetic sweep."""
 
 import json
 import sys
@@ -19,14 +19,17 @@ def main():
         raise SystemExit("Create both sample datasets first")
     identifiers = []
     started = time.monotonic()
-    for strategy in catalog():
+    sample_strategies = [s for s in catalog() if s["id"] != "highest_volume_day"]
+    for strategy in sample_strategies:
         d = sample["5Min" if strategy["timeframe"] == "5Min" else "1Day"]
+        timing = strategy["family"] == "spy_timing"
         identifiers.append(
             service.submit(
                 {
                     "strategy": strategy["id"],
                     "dataset": d["id"],
-                    "symbols": d["symbols"],
+                    "symbols": ["SPY"] if timing else d["symbols"],
+                    **({"start": max("2024-01-01", d["start"])} if timing else {}),
                     "label": "Verification · " + strategy["name"],
                 }
             )
@@ -58,7 +61,8 @@ def main():
     report = {
         "created": now(),
         "data": "SYNTHETIC SOFTWARE VERIFICATION, NOT STRATEGY EVIDENCE",
-        "modules": len(catalog()),
+        "modules": len(sample_strategies),
+        "excluded": {"highest_volume_day": "Requires consolidated premarket volume and dated security data."},
         "sweep_variants": batch["count"],
         "runs": len(rows),
         "complete": len(rows) - len(failed),

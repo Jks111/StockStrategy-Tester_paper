@@ -23,6 +23,10 @@
   border: 1px solid var(--line);
 }
 
+#recent-form [hidden] {
+  display: none;
+}
+
 .recent-options {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
@@ -302,6 +306,15 @@ header {
   gap: 8px
 }
 
+#quit-dashboard {
+  margin-left: 6px;
+  padding: 5px 9px;
+}
+
+#dashboard-closed {
+  width: min(440px, 94vw);
+}
+
 .dot {
   width: 5px;
   height: 5px;
@@ -326,7 +339,8 @@ nav button {
   background: none;
   color: var(--muted);
   padding: 0 2px;
-  font-size: 13px
+  font-size: 13px;
+  white-space: nowrap
 }
 
 nav button:hover {
@@ -357,6 +371,14 @@ main {
 
 .page.active {
   display: block
+}
+
+#chart-status:empty {
+  margin: 0
+}
+
+#source-label:empty {
+  display: none
 }
 
 .toolbar {
@@ -662,6 +684,196 @@ p {
 
 .table-wrap {
   overflow: auto
+}
+
+#dataroma-company-backtest {
+  margin-bottom: 16px;
+}
+
+#dataroma-company-backtest .table-wrap {
+  max-height: min(45vh, 24rem);
+  margin-bottom: 8px;
+}
+
+.dataroma-selected-strategy {
+  background: #19242b;
+}
+
+.dataroma-stage-notice:not(:empty) {
+  margin: 14px 0 4px;
+  padding: 14px 16px;
+  border: 1px solid #376344;
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.dataroma-stage-notice strong {
+  color: var(--up);
+}
+
+.dataroma-stage-notice.dataroma-stage-error {
+  border-color: #6d4340;
+  color: var(--down);
+}
+
+.dataroma-stage-notice p {
+  margin: 7px 0 0;
+}
+
+.dataroma-stage-plan dd {
+  margin: 3px 0 9px;
+}
+
+#basket-research {
+  margin: 12px 0 24px;
+}
+
+#basket-research-list > li {
+  margin-bottom: 12px;
+}
+
+.worker-alert-table {
+  max-height: 20rem;
+}
+
+.worker-alert-table td:last-child {
+  white-space: normal;
+  min-width: 13rem;
+}
+
+.worker-funds {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px 18px;
+  background: var(--surface);
+}
+.funds-track { display: flex; height: 9px; margin: 12px 0; border-radius: 5px; overflow: hidden; background: var(--line); }
+.funds-track i:nth-child(1), .funds-values div:nth-child(1) span::before { background: #64a4ff; }
+.funds-track i:nth-child(2), .funds-values div:nth-child(2) span::before { background: #d7a752; }
+.funds-track i:nth-child(3), .funds-values div:nth-child(3) span::before { background: #4bc99c; }
+.funds-values { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 9rem),1fr)); gap: 12px; margin-bottom: 10px; }
+.funds-values strong { display: block; font-size: 19px; font-variant-numeric: tabular-nums; }
+.funds-values span, .worker-funds small { color: var(--muted); }
+.funds-values div:nth-child(-n+3) span::before { content: ''; display: inline-block; width: .55em; height: .55em; margin-right: .4em; border-radius: 50%; }
+.worker-sizing {
+  min-width: 11rem;
+}
+
+.worker-sizing meter {
+  display: block;
+  width: min(100%, 20rem);
+  min-width: 10rem;
+  margin: 4px 0;
+  accent-color: var(--up);
+}
+
+.worker-sizing small,
+.worker-sizing span {
+  color: var(--muted);
+}
+
+.worker-daily {
+  margin-bottom: 24px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.worker-daily .worker-metrics {
+  margin-bottom: 14px;
+}
+
+.worker-daily-table {
+  max-height: 23rem;
+  margin: 8px 0 16px;
+}
+
+.worker-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 12px;
+  margin: 18px 0 24px;
+}
+
+.worker-metrics > div {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.worker-metrics span,
+.worker-metrics small {
+  color: var(--muted);
+}
+
+.worker-metrics strong {
+  font-size: 19px;
+}
+
+.worker-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.worker-filters select {
+  max-width: min(100%, 27rem);
+}
+
+.worker-stock-table {
+  max-height: min(65vh, 32rem);
+}
+
+.worker-stock-table thead {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+}
+
+#worker tbody th[scope="row"] {
+  border-color: var(--line);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+  vertical-align: top;
+}
+
+.worker-stock-table td:nth-child(5) {
+  min-width: 13rem;
+  max-width: 24rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.worker-pill {
+  display: inline-block;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+}
+
+.worker-pill-good {
+  border-color: #376344;
+  color: var(--up);
+}
+
+.worker-pill-watch {
+  border-color: #6b5934;
+  color: #e2c481;
+}
+
+.worker-pill-alert {
+  border-color: #6d4340;
+  color: var(--down);
 }
 
 table {
@@ -1075,5 +1287,9 @@ dialog::backdrop {
     gap: 20px;
   }
 }
-
-#basket-events { max-height: 18rem; overflow: auto; }
+#recovery-panel[hidden] {display:none}
+#recovery-positions:not(:empty) {padding:8px 0 14px}
+.recovery-scroll {overflow:auto}
+#recovery-panel table {width:100%; white-space:nowrap}
+#recovery-models {display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:10px}
+#recovery-models > div {display:grid;gap:6px;border:1px solid currentColor;border-radius:8px;padding:12px;font-size:13px}

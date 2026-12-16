@@ -5,13 +5,16 @@ from calendar import monthrange
 from datetime import datetime, timedelta, timezone
 from itertools import groupby
 
+from . import extended
 from .calendars import sessions
+from .capital import CAPITAL_USD
 from .data.providers import NY, Alpaca
 from .domain import Bar, instant
+from .storage import STATE
 from .strategies import definition
 
 PERIOD_DAYS = {"today": 1, "1w": 7, "2w": 14, "3w": 21, "4w": 28}
-PERIOD_MONTHS = {"3m": 3, "6m": 6, "1y": 12}
+PERIOD_MONTHS = {"1m": 1, "3m": 3, "6m": 6, "1y": 12}
 BAR_INTERVAL = timedelta(minutes=5)
 
 
@@ -49,13 +52,35 @@ def selection(raw):
     strategies = {s["id"]: s for s in map(definition, strategies)}
     period, feed = raw.get("period"), raw.get("feed")
     if not isinstance(period, str) or period not in PERIOD_DAYS.keys() | PERIOD_MONTHS.keys():
-        raise ValueError("Choose today, 1w, 2w, 3w, 4w, 3m, 6m or 1y")
+        raise ValueError("Choose today, 1w, 2w, 3w, 4w, 1m, 3m, 6m or 1y")
     if feed not in ("iex", "sip"):
         raise ValueError("Choose the IEX or SIP feed")
     return list(dict.fromkeys(symbols)), list(strategies.values()), period, feed
 
 
-def incompatibility(symbol, strategy, period):
+def session_venue(raw, feed):
+    session_mode = raw.get("session_mode", "regular")
+    if session_mode == "regular":
+        return None
+    if session_mode != "23_5":
+        raise ValueError("Choose regular or 23/5 session mode.")
+    if feed != "sip":
+        raise ValueError("23/5 backtests require the SIP feed.")
+    venue = raw.get("venue")
+    if not isinstance(venue, str) or venue not in extended.VENUES:
+        raise ValueError("Choose Nasdaq or NYSE Arca for 23/5 backtests.")
+    return venue
+
+
+def incompatibility(symbol, strategy, period, feed=None, *, venue=None):
+    if venue:
+        if strategy["family"] == "overnight_sip" or strategy["id"] == "buy_hold":
+            return None
+        return "Choose a 23/5 strategy or Buy and hold for the selected venue."
+    if strategy["family"] == "overnight_sip":
+        return "Select 23/5 SIP to run this strategy."
+    if strategy["id"] == "highest_volume_day" and feed == "iex":
+        return "Highest Volume Day needs consolidated premarket volume. Select the SIP feed."
     if strategy.get("family") == "spy_timing" and symbol != "SPY":
         return "This open-to-close model was trained for SPY. Select SPY to test it."
     if strategy["timeframe"] == "1Day" and period == "today":
@@ -65,14 +90,17 @@ def incompatibility(symbol, strategy, period):
     return None
 
 
-def snapshot(raw):
+def snapshot(raw, *, root=STATE):
     (symbol,), (strategy,), period, feed = selection(raw)
-    reason = incompatibility(symbol, strategy, period)
+    venue = session_venue(raw, feed)
+    reason = incompatibility(symbol, strategy, period, feed, venue=venue)
     if reason:
         raise ValueError(reason)
     bars, metadata, spec = snapshot_data(
-        symbol, strategy, period, feed, datetime.now(timezone.utc), download
+        symbol, strategy, period, feed, datetime.now(timezone.utc), download, root=root, venue=venue
     )
+    if venue:
+        spec["label"] += f" · {strategy['name'].removeprefix('23/5 · ')}"
     return bars, metadata, {**spec, "strategy": strategy["id"]}
 
 
@@ -109,11 +137,22 @@ def batch_clock():
     return datetime.now(timezone.utc)
 
 
-def snapshot_data(symbol, strategy, period, feed, as_of, history, *, days_ago=0):
+def completed_batch_clock(feed):
+    as_of = batch_clock()
+    delay = timedelta(minutes=16 if feed == "sip" else 0)
+    today = as_of.astimezone(NY).date()
+    schedule = sessions("XNYS", (today - timedelta(days=14)).isoformat(), today.isoformat())
+    return max(close + delay for _, close in schedule.values() if close + delay <= as_of)
+
+
+def snapshot_data(
+    symbol, strategy, period, feed, as_of, history, *, days_ago=0, root=STATE, venue=None
+):
     daily = strategy["timeframe"] == "1Day"
     # Allow a margin over the 15-minute SIP restriction on basic Alpaca accounts.
     cutoff = as_of - timedelta(minutes=16) if feed == "sip" else as_of
-    today = as_of.astimezone(NY).date() - timedelta(days=days_ago)
+    anchor = extended.trade_date(as_of) if venue else as_of.astimezone(NY).date()
+    today = anchor - timedelta(days=days_ago)
     if period in PERIOD_MONTHS:
         month_index = today.year * 12 + today.month - 1 - PERIOD_MONTHS[period]
         year, month = divmod(month_index, 12)
@@ -121,6 +160,8 @@ def snapshot_data(symbol, strategy, period, feed, as_of, history, *, days_ago=0)
         start_date = first_day.replace(day=min(today.day, monthrange(year, month + 1)[1]))
     else:
         start_date = today - timedelta(days=PERIOD_DAYS[period] - 1)
+    if venue:
+        return extended.snapshot(symbol, venue, period, start_date, today, as_of)
     warmup_days = 140 if daily else 14
     start = start_date.isoformat()
     warmup_start = (start_date - timedelta(days=warmup_days)).isoformat()
@@ -133,6 +174,15 @@ def snapshot_data(symbol, strategy, period, feed, as_of, history, *, days_ago=0)
     if not eligible:
         raise ValueError("No completed US regular-session bars are available for this period yet")
     last_session = max(eligible)
+    if strategy["id"] == "highest_volume_day":
+        from .data.highest_volume_day import snapshot as hvd_snapshot
+
+        bars, metadata = hvd_snapshot(symbol, start, last_session, cutoff, feed, root)
+        return bars, metadata, {
+            "symbols": [symbol], "start": start, "end": last_session,
+            "split": "recent", "label": f"Highest Volume Day · {symbol} · {period}",
+            "risk": {"capital": CAPITAL_USD},
+        }
     open_time, close_time = schedule[last_session]
     expected_end = (
         close_time
@@ -199,6 +249,6 @@ def snapshot_data(symbol, strategy, period, feed, as_of, history, *, days_ago=0)
         "end": last_session,
         "label": f"Recent {symbol} · {period} · {feed.upper()}",
         "split": "recent",
-        "risk": {"capital": 1000},
+        "risk": {"capital": CAPITAL_USD},
     }
     return list(daily_bars(rows, schedule, cutoff)) if daily else rows, metadata, spec

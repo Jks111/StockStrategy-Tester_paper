@@ -3,10 +3,95 @@
 ## Automatic paper portfolio
 
 1. Start QuantLab on dev. Open Worker and find **Automated Alpaca paper portfolio**.
-2. Review the fixed basket of AAPL, AMZN and SPY, the five strategy names, and the editable cash reserve. The displayed example assumes $100,000. Actual sizing uses Alpaca paper equity and cash. With the default reserve the initial combined entries at full size across all fifteen pairs could spend up to $36,000.
-3. Click **Start automatic paper trading** to enable simulated broker orders. No market orders are submitted outside regular trading hours. Leave QuantLab running and keep the PC awake. The browser may be closed.
-4. Check recent order statuses and fills in Worker and the Alpaca paper dashboard. Prices are observed periodically; stops, cash targets and session boundaries cannot guarantee a fill at the observed price. Both overnight strategies may own the same stock on Friday.
+2. Review the four weekly baskets and the AAPL, AMZN and SPY signals for mean reversion and Friday overnight. The automatic portfolio uses up to $10,000 across all strategies. The default 10% reserve leaves $9,000 for holdings at cost. The account panel also shows the full Alpaca paper balance separately.
+3. Click **Start automatic paper trading** to enable simulated broker orders. No market orders are submitted outside regular trading hours. Keep the PC awake and at least one QuantLab tab open. Closing the last tab stops both workers and the server after a four-second refresh window. **Quit QuantLab** requests shutdown across all tabs immediately. To keep monitoring after closing the browser, launch a fresh server with `run.py serve --open --keep-running`.
+4. Check recent order statuses and fills in Worker and the Alpaca paper dashboard. Prices are observed periodically. Stops and session boundaries cannot guarantee a fill at the observed price. Ordinary Overnight, $5 Profit Target and Range Leaders manage existing positions only. If old holdings exceed the budget, buys wait until confirmed exits free room. Delayed exits can cause the weekly entry window to be missed.
 5. **Stop monitoring** stops future checks. It does not flatten positions or cancel previously submitted orders. After a server restart, review positions, set your desired reserve, and start again. If you sell on the Alpaca paper site, the worker waits for open orders to settle and checks confirmed sales against the change in shares. It records the broker fill price, assigning shared shares to the oldest open strategy entry first. A matched external sale blocks new entries in that ticker for the rest of its New York execution date. Remaining shares still follow their exit rules. An unexplained difference puts the affected ticker on hold and is retried. Preserve the SQLite database because it records strategy ownership.
+
+## Live Worker
+
+Open **Live Worker** beside **Worker** to follow the current or most recent check.
+Select a step to see the Python code where it began. Skipped steps did not run.
+Search the recent activity by ticker or strategy, then select an event to inspect
+the recorded reason, quotes, rule inputs and order results. A signal, a submitted
+order and a confirmed fill are separate events. The System filter includes repeated checks.
+
+Selecting a row pins its details. **Follow latest** returns to automatic selection.
+**Pause updates** freezes only this display. Use **Worker** to control monitoring.
+The step timings reset on a new session. Saved events remain available after restart,
+but source excerpts only appear when the saved location matches the loaded code.
+Download the activity CSV for a full Helsinki day of journal records.
+
+## Weekly paper baskets
+
+The December 12 and 13, 2026 paper configuration adds four weekly strategies to the existing automatic portfolio. They first become eligible on December 14. They are excluded from research-only starts. The Worker page shows the current selection and separate results for each strategy.
+
+| Strategy | Buys | Exits |
+|---|---|---|
+| Weekly · Followers alone | Highest-ranked catch-up candidates | Last five minutes of the final US session of the week |
+| Weekly · Independent combination | Half leaders, half distinct followers | Same scheduled exit |
+| Weekly · Coordinated selection and exits | Two or three leader and follower pairs from different groups | Both legs at the next available regular-session check after the leader and at least five of its eight peers trail SPY from the signal close, or the scheduled exit |
+| Weekly · Four-week adaptive | Whichever of scheduled pairs or peer and leader voting earned more after simulated costs over the last four completed eligible weeks | Last five minutes of the final US session of the week, even when pairs win |
+
+The original three follow [experiment 002](QUANTLAB_EXPERIMENT_LOG.md). The adaptive book follows 004 and skips weeks that have exchange sessions in two calendar years. Each strategy can buy up to six stocks. The worker divides each weekly allocation across the selected stocks, rounding down to cents. A skipped purchase leaves its share in cash. Several strategies may hold the same ticker and their combined holdings count toward the ticker cap.
+
+### Weekly entry rules from December 14, 2026
+
+- Only the first exchange session of the week is eligible. The window ends at 09:45 New York time, 15 minutes after the open. The first possible buy follows completion of the 09:30 one-minute IEX bar at 09:31. Missing opening bars are retried. A later bar or previous close cannot replace the opening price. Mean reversion keeps its five-minute window.
+- The fresh ask must be within 1% in either direction of that bar's raw opening price. A stock can return to the band before the cutoff. The reference is specific to IEX and may differ from the primary exchange's opening auction.
+- Weekly buys use separate [Alpaca fractional day limit orders](https://docs.alpaca.markets/us/docs/fractional-trading). The limit is 101% of the reference rounded down to a valid tick. The lower threshold filters submissions only. Partial fills and missing legs are possible. The running worker requests cancellation of outstanding weekly buys at its first check at or after the cutoff. A fill can race cancellation. If monitoring stops, submitted day orders can remain open at Alpaca.
+- Broker-confirmed sales, including partial fills, free room at the original cost of the shares sold. The unsold portion stays in the budget. A pending confirmed sale blocks its own ticker. A pending buy, unconfirmed submission, incomplete order list or unidentified order still blocks all new buys. Broker cash and the reserve also apply.
+- No new weekly entries after the window. Scheduled exits retry at the next available session after reconciliation. Restart the server and start a paper session to load changed Python rules.
+
+The adaptive opt-in is the dated initial plan in `var/weekly-paper/adaptive/2026-12-14.json`. Its initial returns are from the verified 004 simulation. Subsequent plans store both hypothetical portfolios and the four results used to select one. Both are measured from the first open to last close at $108.20 per slot with 8 bp plus $0.01 per side. Ties favor pairs. Hypothetical returns include the unselected basket and remain separate from actual paper fills. Missing plans can be reconstructed from available trailing prices. Incomplete adaptive inputs can leave that basket idle while the original books continue. The early-switch experiments in 005 remain offline.
+
+The local opt-in is the dated membership snapshot in `var/weekly-paper/members.json`. The first selection uses Friday's research snapshot. Later selections use completed Alpaca SIP daily bars and the frozen December universe, which will need refreshing when constituents change. The worker stores a dated selection in the same folder and never trades a prior week's plan as a new entry. Keep these files for restart recovery. Expected fills will differ from exact benchmark opens and closes. If peer data is unavailable, the early exit check retries, and the scheduled exit remains independent of peer data.
+
+The PC needs to stay awake and online with QuantLab running. After a server restart, start the automatic paper session again. Browser refresh alone does not stop monitoring.
+
+## Portfolio sizing
+
+All automatic orders share the smaller of $10,000 and current paper account equity. The following limits apply to the $10,000 plan with the default reserve.
+
+| Allocation | Maximum at cost | Per purchase with a full selection |
+|---|---:|---:|
+| Four-week adaptive | $3,000 | $500 |
+| Independent combination | $1,800 | $300 |
+| Followers alone | $1,500 | $250 |
+| Coordinated selection and exits | $1,200 | $200 |
+| Mean reversion, Insider Pullback and Distress Recovery combined | $900 | $300 or $450 for Recovery |
+| Friday overnight | $300 | $100 |
+| Existing manual holdings and staged buy and hold | $300 | Remaining allocation |
+| Minimum cash reserve | $1,000 | |
+| **Total** | **$10,000** | |
+
+**Entry sizing** shows room for new buys in the shared budget. **Stock checks** shows the last observed allocation for each stock and strategy. Broker cash, existing positions, the 10% single-order ceiling, the 20% aggregate ticker limit and a 0.12% estimated stop-risk limit per buy can reduce or skip purchases. These percentages use the capped capital. The minimum order is $1. Staged entries share the same strategy limits. Unused allocations remain in cash. **Read Alpaca Paper balance** previews funds before startup. The $108.20 comparison size used to decide the adaptive selection has no role in sizing orders.
+
+Buy and hold permits one filled entry per stock and paper account. A manual sale preserves that limit. Other strategies can enter once per stock per session and may enter again in a later session when flat. Strategies track separate positions, so two strategies can own shares in the same stock. Recovery can retry an order the Worker knows was never sent. An unconfirmed submission blocks another entry while the Worker checks the broker.
+
+## One-share paper order
+
+The explicit one-share command sends a market buy with a quantity of one during the regular US session and records it as Buy and hold. It requires a flat position in the ticker and no open or unresolved orders for that ticker. A fresh, valid IEX quote is required. The ask can estimate the cost. Alpaca reports the actual price with the fill. The Worker leaves open P/L blank until it observes a valid quote at or after the recorded entry.
+
+```powershell
+.\.venv\Scripts\python.exe run.py paper-share TICKER --request-id my-one-share-order --submit
+.\.venv\Scripts\python.exe run.py paper-share TICKER --request-id my-one-share-order
+```
+
+Reuse the same request ID to check or recover the order after restarting the command. A repeated request ID looks up the original order, including when Alpaca has yet to confirm it.
+
+## Connection and order status
+
+- **Reconnecting to Alpaca** means a temporary network or provider error interrupted a check. The Worker retries after 20 seconds and reconciles outstanding orders before resuming entries. **Monitoring stopped** with a credential or account error requires correcting the cause before starting again.
+- **Order rejected** records Alpaca's rejection in **Recent paper orders** and **Worker alerts**. A confirmed rejection clears that order from the pending queue.
+- **Awaiting Alpaca confirmation** means the submission outcome is uncertain. Use the client order ID shown in **Recent paper orders** to look it up in Alpaca Paper. The Worker continues checking that ID and avoids submitting a duplicate. Stop monitoring leaves any submission already in flight subject to Alpaca's order handling.
+
+### How the worker handles delays and retries
+
+- A pending buy or an uncertain order pauses automatic purchases. The worker can still exit other tickers when broker and ledger quantities agree and no order is open for that ticker. If the open-order list reaches its limit or lacks ticker information, all submissions wait.
+- After Alpaca confirms a canceled, expired or rejected sell, an eligible exit can retry with a new client order ID. Partial fills count toward shares already sold, including after a restart. An uncertain submission keeps its original ID until reconciled.
+- Price-dependent decisions require valid bids and asks with a quote less than 60 seconds old. A bad quote skips that ticker. Scheduled weekly, month-end and tenth-session insider exits can proceed without quotes. Mean reversion checks the last 20 trading dates before entry and retries missing daily history during the opening window.
+- The worker checks deadlines again after saving the order intent. These include the five-minute mean reversion window, the 15-minute weekly and insider window, the final 30-second cutoff for overnight entries and the scheduled regular-session close, including early closes. Orders already sent may fill later.
 
 ## Command-line signal observation
 
@@ -62,3 +147,15 @@ The worker on dev observes a typed watchlist of up to 30 US tickers with the ope
    ```
 
    A signal recorded during catch-up was computed from historical bars. Do not treat it as a current entry or an Alpaca fill. For a backup, stop the worker and dashboard, then copy the entire var folder. Avoid editing the decision tables manually.
+
+## Public insider purchases in the paper portfolio
+
+The local opt-in is `var/portfolio-insiders/paper.enabled`. It applies to the regular Alpaca paper worker when the application loads. Existing insider holdings retain their scheduled exits and count toward the shared limits even if new insider entries are disabled. The research-only start skips insider purchases and still respects those limits when the opt-in is active or insider holdings remain. With the opt-in off and no insider holdings, the full $900 is available to mean reversion.
+
+The worker prepares a dated plan in the background after the previous US session has been closed for 16 minutes. Allow time for the SEC scan before the opening bell. Leave the app and worker running for this, or start them early. A missing plan at the open means no new insider entries for that day. Check **Worker → Insider recovery** for the session, collection status, remaining places and current exclusions. Do not delete the dated files. They support restarts, confirmed switches and forward comparisons.
+
+The scan checks the current saved weekly membership against SEC issuer IDs. It requires the configured SEC contact header and Alpaca market-data access. Original Form 4 direct common-stock purchases by a single director or officer must total at least $100,000 per filing, with swaps and flagged plans excluded. The first completed session after filing determines eligibility. The stock must trail SPY by at least three percentage points over 20 sessions. A 20-session cooldown and the research liquidity and membership checks apply. Recovery requires at least three deteriorations across four or more measured indicators and the research solvency screen. A recent bankruptcy or financial statement non-reliance notice blocks entry.
+
+The three strategies share $900 at cost across at most three different names. The minimum new position is $150. Recovery has priority and can use up to $450. Mean reversion and Pullback each allow up to $300 per entry. Mean reversion retains its existing stops. Insider orders use the weekly opening bar, 1% band and fractional day limits from 09:31 until 09:45 New York time. The ordinary insider exit is in the last five minutes of session ten with retries after reconciliation.
+
+Only a blocked Recovery request may displace a Pullback after five completed sessions and underperformance versus SPY over three sessions. A confirmed sale queues a single replacement for the following session. A pending, canceled or partial sale is insufficient. A confirmed canceled, expired or rejected switch sale allows another evaluation within the opening window. The worker rechecks the replacement and remaining shares before retrying. Neither weekly positions nor mean reversion can be sold for this purpose. The five alternatives and the selective reference run only in simulated $900 insider portfolios. These comparisons use daily prices and estimated costs without the other strategies, order windows or actual fills. Results restart as a separate segment after missing daily data.

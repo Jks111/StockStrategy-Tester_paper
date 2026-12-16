@@ -4,15 +4,20 @@ import json
 import mimetypes
 import re
 import secrets
+import select
 import socket
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Lock, Thread
+from time import monotonic
 from urllib.parse import parse_qs, urlparse
 
+from .company_network import network
 from .data.audit import audit
 from .data.providers import (
     Alpaca,
+    ProviderRequestError,
     credentials,
     fetch_form4,
     import_legacy,
@@ -22,24 +27,92 @@ from .data.providers import (
 )
 from .data.synthetic import build_sample
 from .data.trading212_demo import snapshot as demo_snapshot
+from .dataroma import refresh as refresh_dataroma
+from .dataroma import saved as saved_dataroma
+from .dataroma_backtest import paper_strategies, ranked_results, submit_stock
+from .dataroma_backtest import submit as submit_dataroma_backtest
+from .dataroma_forward import enroll as enroll_dataroma
+from .dataroma_forward import measure as measure_dataroma
+from .dataroma_forward import report as report_dataroma
+from .dataroma_strategy_forward import enroll as enroll_dataroma_strategies
+from .dataroma_strategy_forward import measure as measure_dataroma_strategies
+from .dataroma_strategy_forward import report as report_dataroma_strategies
 from .factor_comparison import run_comparison
+from .instance import InstanceLock
 from .jobs import Service
 from .markets import market_hours
-from .paper_basket import PaperBasket
+from .paper_basket import PAPER_STRATEGIES, Broker, PaperBasket
+from .research_data import browse
+from .research_refresh import COLLECTORS, clean_saved_research, refresh_research
 from .storage import Store
 from .strategies import catalog
+from .worker_activity import activity
 from .worker_control import WorkerControl
+from .worker_daily import local_day, save_report, saved_report
+from .worker_staging import staged_entries
+from .worker_staging import update as update_staged_entries
 
 UI = Path(__file__).parent / "ui"
 
 
 class LocalServer(ThreadingHTTPServer):
-    def server_close(self):
+    # Only arm automatic shutdown after a dashboard has actually connected.
+    # Refreshing the page briefly disconnects the last browser.
+    close_delay = 4
+    close_at = None
+    dashboards = 0
+
+    def attach_dashboard(self):
+        with self.control_lock:
+            if self.closing:
+                return False
+            self.dashboards += 1
+            self.close_at = None
+            return True
+
+    def detach_dashboard(self):
+        with self.control_lock:
+            self.dashboards -= 1
+            if not self.dashboards and not self.closing:
+                self.close_at = monotonic() + self.close_delay
+
+    def service_actions(self):
+        # Called on the serve_forever thread, where shutdown() would deadlock.
+        with self.control_lock:
+            if self.close_at is None or monotonic() < self.close_at or self.closing:
+                return
+            self.stop_controllers()
+        Thread(target=self.shutdown, daemon=True).start()
+
+    def stop_controllers(self):
+        """Caller holds control_lock so a concurrent Start cannot undo shutdown."""
+        self.closing = True
         if hasattr(self, "worker"):
             self.worker.stop_event.set()
         if hasattr(self, "basket"):
             self.basket.stop.set()
-        super().server_close()
+
+    def worker_command(self, worker, body):
+        with self.control_lock:
+            if self.closing:
+                raise ValueError("QuantLab is shutting down")
+            worker.command(body)
+
+    def server_close(self):
+        try:
+            if hasattr(self, "control_lock"):
+                with self.control_lock:
+                    self.stop_controllers()
+            super().server_close()
+            for name in ("worker", "basket"):
+                controller = getattr(self, name, None)
+                if controller and controller.thread:
+                    controller.thread.join()
+            if hasattr(self, "service"):
+                self.service.pool.shutdown(wait=True, cancel_futures=True)
+        finally:
+            if hasattr(self, "instance"):
+                self.instance.close()
 
     def server_bind(self):
         if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
@@ -49,9 +122,16 @@ class LocalServer(ThreadingHTTPServer):
         super().server_bind()
 
 
-def create_server(port=8765, store=None):
+def create_server(port=8765, store=None, *, recover_runs=True, keep_running=False):
     store = store or Store()
     token = secrets.token_urlsafe(32)
+    research_lock = Lock()
+    research_task = None
+    dataroma_task = None
+    dataroma_measurement = None
+    dataroma_backtest = None
+    dataroma_stock_tasks = {}
+    dataroma_strategy_measurement = None
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -77,8 +157,11 @@ def create_server(port=8765, store=None):
             )
             if filename:
                 self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
-            self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                self.close_connection = True
 
         def allowed(self):
             host = self.headers.get("Host", "")
@@ -100,6 +183,31 @@ def create_server(port=8765, store=None):
                 return False
             return True
 
+        def dashboard_session(self):
+            # A background tab can have its JS timers suspended. Track the browser
+            # connection itself, including when a crash prevents pagehide delivery.
+            if keep_running:
+                self.send({"keep_running": True})
+                return
+            if not self.server.attach_dashboard():
+                self.send({"error": "QuantLab is shutting down"}, 503)
+                return
+            self.close_connection = True
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                while not self.server.closing:
+                    self.wfile.write(b": connected\n\n")
+                    if select.select([self.connection], [], [], 1)[0]:
+                        break
+            except OSError:
+                pass  # The browser closed this connection.
+            finally:
+                self.server.detach_dashboard()
+
         def do_GET(self):
             if not self.allowed():
                 return
@@ -114,6 +222,8 @@ def create_server(port=8765, store=None):
                             "token": token,
                             "market_hours": market_hours(),
                             "strategies": catalog(),
+                            "paper_strategy_usage": self.server.basket.strategy_usage(),
+                            "paper_strategy_names": {item["id"]: item["name"] for item in paper_strategies()},
                             "datasets": [
                                 {**d, "holdout": service.holdout(d)} for d in store.datasets()
                             ],
@@ -172,6 +282,18 @@ def create_server(port=8765, store=None):
                     self.send({"warnings": self.server.basket.stop_warnings()})
                 elif path == "/api/paper-basket":
                     self.send(self.server.basket.view())
+                elif path == "/api/paper-basket/activity":
+                    self.send(activity(self.server.basket, q.get("cursor", [None])[0]))
+                elif path == "/api/paper-basket/budget-preview":
+                    account = self.server.basket.broker().get("/account")
+                    self.send({key: float(account[key]) for key in ("equity", "cash")})
+                elif path == "/api/paper-basket/daily-report":
+                    self.send(saved_report(store, self.server.basket.account_id, q.get("day", [local_day()])[0]))
+                elif path == "/api/paper-basket/alerts":
+                    cursor = q.get("after", [None])[0]
+                    self.send({"alerts": self.server.basket.alerts(None if cursor is None else max(0, int(cursor)))})
+                elif path == "/api/paper-basket/staged":
+                    self.send({"entries": staged_entries(store)})
                 elif path == "/api/worker":
                     self.send(self.server.worker.view())
                 elif path == "/api/runs":
@@ -187,6 +309,48 @@ def create_server(port=8765, store=None):
                     report = store.stock_batch(batch_id)
                     filename = f"{batch_id}.json" if q.get("format") == ["json"] else None
                     self.send(report, filename=filename)
+                elif path == "/api/research-refresh":
+                    with research_lock, service.lock:
+                        task = dict(service.tasks[research_task]) if research_task else None
+                    self.send(task)
+                elif path == "/api/research-data":
+                    self.send(browse(store.root, {key: values[0] for key, values in q.items()}))
+                elif path == "/api/dataroma":
+                    with research_lock, service.lock:
+                        task = dict(service.tasks[dataroma_task]) if dataroma_task else None
+                    self.send({"snapshot": saved_dataroma(store.root), "task": task,
+                               "paper_strategies": PAPER_STRATEGIES,
+                               "paper_strategy_names": {item["id"]: item["name"] for item in paper_strategies()}})
+                elif path == "/api/dataroma/forward":
+                    self.send(report_dataroma(store))
+                elif path == "/api/dataroma/forward-strategies":
+                    self.send({"cohorts": report_dataroma_strategies(store)})
+                elif path == "/api/dataroma/backtest":
+                    report = store.latest_dataroma_batch()
+                    self.send({"report": report, "ranking": ranked_results(report) if report else []})
+                elif path == "/api/dataroma/stock-backtest":
+                    symbol = q.get("symbol", [""])[0]
+                    with research_lock, service.lock:
+                        task_id = dataroma_stock_tasks.get(symbol)
+                        if task_id and service.tasks[task_id]["status"] not in {"queued", "running"}:
+                            task_id = None
+                    self.send({"report": store.latest_dataroma_stock_batch(symbol), "task_id": task_id})
+                elif path == "/api/dataroma/asset":
+                    symbol = q.get("symbol", [""])[0]
+                    if not re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,14}", symbol):
+                        raise ValueError("Invalid ticker")
+                    broker = Broker()
+                    try:
+                        asset = broker.get("/assets/" + symbol)
+                    except ProviderRequestError as error:
+                        if error.status != 404:
+                            raise
+                        self.send({"listed": False, "tradable": False})
+                        return
+                    clock = broker.get("/clock")
+                    self.send({"listed": asset.get("status") == "active", "exchange": asset.get("exchange"),
+                               "tradable": asset.get("status") == "active" and asset.get("tradable") is True,
+                               "market_open": clock.get("is_open"), "next_open": clock.get("next_open")})
                 elif path == "/api/tasks":
                     with service.lock:
                         self.send(
@@ -203,6 +367,8 @@ def create_server(port=8765, store=None):
                     self.send(task)
                 elif path == "/api/insiders":
                     self.send([asdict(e) for e in store.events()])
+                elif path == "/api/company-network":
+                    self.send(network(store.root))
                 elif path == "/api/replay":
                     self.send(service.replay())
                 elif path == "/api/bars":
@@ -213,7 +379,25 @@ def create_server(port=8765, store=None):
                     limit = min(int(q.get("limit", ["1200"])[0]), 20000)
                     if limit < 1:
                         raise ValueError("Invalid bar limit")
-                    self.send([asdict(b) for b in data[symbol][-limit:]])
+                    bars = data[symbol]
+                    if "sessions" in q:
+                        count = int(q["sessions"][0])
+                        if count < 0:
+                            raise ValueError("Invalid session count")
+                        if count:
+                            sessions = sorted({bar.session for bar in bars})
+                            cutoff = sessions[-min(count, len(sessions))]
+                            bars = [bar for bar in bars if bar.session >= cutoff]
+                        if len(bars) > limit:
+                            # Sample the full window while preserving the prices at both endpoints.
+                            bars = (
+                                [bars[i * (len(bars) - 1) // (limit - 1)] for i in range(limit)]
+                                if limit > 1
+                                else bars[-1:]
+                            )
+                    else:
+                        bars = bars[-limit:]
+                    self.send([asdict(b) for b in bars])
                 elif path.startswith("/api/results/"):
                     run_id = path.split("/")[-1]
                     result = store.result(run_id)
@@ -228,21 +412,27 @@ def create_server(port=8765, store=None):
                     else:
                         self.send(result)
                 elif path == "/api/health":
-                    self.send({"status": "ok", "mode": "research-only"})
+                    status = "closing" if self.server.closing or self.server.close_at is not None else "ok"
+                    self.send({"status": status, "mode": "research-only", "instance_id": self.server.instance.id})
                 else:
                     name = "index.html" if path == "/" else path.lstrip("/")
-                    if name not in ("index.html", "app.js", "style.css"):
+                    if name not in ("index.html", "app.js", "style.css", "company-network.js", "company-network.css",
+                                    "research-data.js", "research-data.css", "dataroma.js",
+                                    "live-worker.js", "live-worker.css", "dashboard-session.js"):
                         self.send({"error": "Not found"}, 404)
                         return
-                    self.send(
-                        (UI / name).read_bytes(), mime=mimetypes.guess_type(name)[0] or "text/plain"
-                    )
+                    content = (UI / name).read_bytes()
+                    if name == "index.html":
+                        # Connect before the potentially expensive dashboard bootstrap.
+                        content = content.replace(b"__DASHBOARD_TOKEN__", token.encode("ascii"))
+                    self.send(content, mime=mimetypes.guess_type(name)[0] or "text/plain")
             except (ValueError, KeyError, TypeError) as error:
                 self.send({"error": str(error)}, 400)
             except Exception:
                 self.send({"error": "Request failed; check local server console"}, 500)
 
         def do_POST(self):
+            nonlocal research_task, dataroma_task, dataroma_measurement, dataroma_backtest, dataroma_strategy_measurement
             if not self.allowed():
                 return
             if not secrets.compare_digest(self.headers.get("X-Quantlab-Token", ""), token):
@@ -254,7 +444,16 @@ def create_server(port=8765, store=None):
                     raise ValueError("Request must be under 20 MB")
                 body = json.loads(self.rfile.read(length))
                 path = urlparse(self.path).path
-                if path == "/api/spy-open-close":
+                if path == "/api/dashboard/session":
+                    self.dashboard_session()
+                elif path == "/api/dashboard/quit":
+                    with self.server.control_lock:
+                        self.server.stop_controllers()
+                    try:
+                        self.send({"ok": True})
+                    finally:
+                        self.server.shutdown()
+                elif path == "/api/spy-open-close":
                     from .spy_open_close import run_dashboard
 
                     self.send({"task_id": service.task("SPY open-to-close", lambda: run_dashboard(store))}, 202)
@@ -263,10 +462,82 @@ def create_server(port=8765, store=None):
                     store.save_factor_comparison(report)
                     self.send(report)
                 elif path == "/api/paper-basket":
-                    self.server.basket.command(body)
+                    self.server.worker_command(self.server.basket, body)
                     self.send({"ok": True})
+                elif path == "/api/paper-basket/daily-report":
+                    self.send(save_report(store, self.server.basket.account_id, body.get("day", local_day())))
+                elif path == "/api/paper-basket/staged":
+                    self.send({"entries": update_staged_entries(store, body["action"], body["entries"])})
+                elif path == "/api/dataroma":
+                    def collect_and_enroll(progress):
+                        result = refresh_dataroma(store.root, progress)
+                        enroll_dataroma(store)
+                        return result
+
+                    with research_lock:
+                        with service.lock:
+                            active = dataroma_task and service.tasks[dataroma_task]["status"] in {"queued", "running"}
+                        if not active:
+                            dataroma_task = service.task(
+                                "Dataroma insider buys", collect_and_enroll, total=2,
+                            )
+                        task_id = dataroma_task
+                    self.send({"task_id": task_id}, 202)
+                elif path == "/api/dataroma/forward":
+                    with research_lock:
+                        with service.lock:
+                            active = dataroma_measurement and service.tasks[dataroma_measurement]["status"] in {"queued", "running"}
+                        if not active:
+                            dataroma_measurement = service.task("Dataroma forward returns", lambda: measure_dataroma(store))
+                        task_id = dataroma_measurement
+                    self.send({"task_id": task_id}, 202)
+                elif path == "/api/dataroma/forward-strategies":
+                    if "batch_id" in body:
+                        self.send(enroll_dataroma_strategies(store, body["batch_id"]), 201)
+                    else:
+                        with research_lock:
+                            with service.lock:
+                                active = dataroma_strategy_measurement and service.tasks[dataroma_strategy_measurement]["status"] in {"queued", "running"}
+                            if not active:
+                                dataroma_strategy_measurement = service.task(
+                                    "Dataroma strategy forward returns", lambda: measure_dataroma_strategies(store),
+                                )
+                            task_id = dataroma_strategy_measurement
+                        self.send({"task_id": task_id}, 202)
+                elif path == "/api/dataroma/stock-backtest":
+                    symbol = body["symbol"]
+                    with research_lock:
+                        with service.lock:
+                            current = dataroma_stock_tasks.get(symbol)
+                            active = current and service.tasks[current]["status"] in {"queued", "running"}
+                        if not active:
+                            dataroma_stock_tasks[symbol] = submit_stock(service, symbol)
+                        task_id = dataroma_stock_tasks[symbol]
+                    self.send({"task_id": task_id}, 202)
+                elif path == "/api/dataroma/backtest":
+                    with research_lock:
+                        with service.lock:
+                            active = dataroma_backtest and service.tasks[dataroma_backtest]["status"] in {"queued", "running"}
+                        if not active:
+                            dataroma_backtest = submit_dataroma_backtest(service, body)
+                        task_id = dataroma_backtest
+                    self.send({"task_id": task_id}, 202)
+                elif path in ("/api/research-refresh", "/api/research-data/clean"):
+                    with research_lock:
+                        with service.lock:
+                            active = research_task and service.tasks[research_task]["status"] in {"queued", "running"}
+                        if not active:
+                            clean_only = path == "/api/research-data/clean"
+                            operation = clean_saved_research if clean_only else refresh_research
+                            research_task = service.task(
+                                "research cleaning" if clean_only else "research refresh",
+                                lambda progress: operation(store.root, progress),
+                                total=1 if clean_only else len(COLLECTORS) + 1,
+                            )
+                        task_id = research_task
+                    self.send({"task_id": task_id}, 202)
                 elif path == "/api/worker":
-                    self.server.worker.command(body)
+                    self.server.worker_command(self.server.worker, body)
                     self.send({"ok": True})
                 elif path == "/api/run":
                     self.send({"run_id": service.submit(body)}, 202)
@@ -400,13 +671,22 @@ def create_server(port=8765, store=None):
             except Exception as error:
                 self.send({"error": str(error)[:300]}, 400)
 
-    server = LocalServer(("127.0.0.1", port), Handler)
+    instance = InstanceLock(store.root)
     try:
-        service = Service(store)
+        server = LocalServer(("127.0.0.1", port), Handler)
+    except BaseException:
+        instance.close()
+        raise
+    server.instance = instance
+    server.control_lock = Lock()
+    server.closing = False
+    try:
+        service = server.service = Service(store, recover_runs=recover_runs)
         server.worker = WorkerControl(store)
         server.basket = PaperBasket(store)
-    except Exception:
+        enroll_dataroma(store)
+        instance.publish(server.server_port)
+    except BaseException:
         server.server_close()
         raise
-    server.service = service
     return server

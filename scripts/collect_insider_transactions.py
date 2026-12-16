@@ -24,11 +24,22 @@ def bounded_xml(response):
     return response.read(5_000_001)
 
 
-def ownership_document(data, ticker, forms):
+class OtherIssuer(ValueError):
+    """A reporting owner can also appear in its own submissions index."""
+
+
+def ownership_document(data, ticker, forms, *, issuer_cik=None):
     if len(data) > 5_000_000 or re.search(br"<!DOCTYPE|<!ENTITY", data, re.I):
         raise ValueError("Invalid or oversized ownership XML")
     doc = ElementTree.fromstring(data)
     symbol = doc.findtext("issuer/issuerTradingSymbol", "").upper().strip()
+    if issuer_cik is not None:
+        actual = int(doc.findtext("issuer/issuerCik", "0"))
+        if actual <= 0:
+            raise ValueError("Missing ownership filing CIK")
+        if actual != int(issuer_cik):
+            raise OtherIssuer("Unexpected ownership filing CIK")
+        symbol = symbol.replace(".", "-")
     form = doc.findtext("documentType", "")
     if doc.tag != "ownershipDocument" or symbol != ticker or form not in forms:
         raise ValueError("Unexpected ownership filing issuer or form")
@@ -57,8 +68,9 @@ def reporting_owners(doc):
     return owners
 
 
-def parse_transaction_filing(data, ticker, accession, url, accepted, observed):
-    doc = ownership_document(data, ticker, {"4", "4/A"})
+def parse_transaction_filing(data, ticker, accession, url, accepted, observed, *, issuer=None):
+    doc = ownership_document(data, ticker, {"4"} if issuer else {"4", "4/A"},
+                             issuer_cik=issuer[1] if issuer else None)
     form = doc.findtext("documentType")
     owners = reporting_owners(doc)
     flag = doc.findtext("aff10b5One", "").lower()
@@ -83,8 +95,12 @@ def parse_transaction_filing(data, ticker, accession, url, accepted, observed):
              "filing_indicates_10b5_1_plan": plan,
              "ownership": tx.findtext("ownershipNature/directOrIndirectOwnership/value", ""),
              "shares": format(shares, "f"), "price_per_share_usd": format(price, "f") if price else None,
-             "reported_value_usd": format(shares * price, "f") if price else None},
-            ticker=ticker, issuer=WATCHLIST[ticker][0], event_type=kind, published_at_utc=None,
+             "reported_value_usd": format(shares * price, "f") if price else None,
+             **({"issuer_cik": issuer[1],
+                 "equity_swap": tx.findtext("transactionCoding/equitySwapInvolved", "")}
+                if issuer else {})},
+            ticker=ticker, issuer=issuer[0] if issuer else WATCHLIST[ticker][0],
+            event_type=kind, published_at_utc=None,
             first_observed_at_utc=utc(observed),
         )
 

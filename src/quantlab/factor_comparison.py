@@ -8,6 +8,7 @@ from math import log
 import numpy as np
 
 from .calendars import sessions
+from .capital import CAPITAL_USD
 from .data.providers import NY, Alpaca
 from .domain import instant
 from .features import atr
@@ -41,7 +42,7 @@ def fit_model(days, daily, stock):
 
 class Portfolio:
     def __init__(self):
-        self.cash = self.peak = 1000.0
+        self.cash = self.peak = float(CAPITAL_USD)
         self.drawdown = self.fees = 0.0
         self.positions = {}
         self.trades = []
@@ -115,7 +116,7 @@ def compare(daily_bars, intraday, calendar, days):
                 model = fit_model(history[:index], daily, stock) if aligned else None
                 if model:
                     price = b.open * (1 + COST)
-                    budget = min(490.0, *(book.cash - 0.02 for book in portfolios.values()))
+                    budget = min(CAPITAL_USD * 0.49, *(book.cash - 0.02 for book in portfolios.values()))
                     if budget >= 1:
                         qty = budget / price
                         distance = 3 * atr([daily[d, stock] for d in history[index - 15 : index]])
@@ -174,7 +175,7 @@ def compare(daily_bars, intraday, calendar, days):
         rows.append(
             dict(
                 rule=rule,
-                net=book.equity(marks) - 1000,
+                net=book.equity(marks) - CAPITAL_USD,
                 fees=book.fees,
                 drawdown=book.drawdown,
                 mean_hours=sum(hours) / len(hours),
