@@ -1,8 +1,10 @@
 # QuantLab — local stock strategy research
 
+[Project map](docs/PROJECT_STRUCTURE.md) · [Experiment log](docs/QUANTLAB_EXPERIMENT_LOG.md) · [Paper worker guide](docs/PAPER_WORKER_GUIDE.md) · [Archive](archive/README.md)
+
 A Python research application with a black chart dashboard and top tabs. It runs locally, stores datasets and experiment history, and compares strategy variants with explicit execution assumptions. It starts with labelled **synthetic data**, so it can be used without keys or money.
 
-The Worker tab offers an explicit **Start automatic paper trading** control for an Alpaca paper account. The preset trades AAPL, AMZN and SPY across five long-only strategies. The default cash floor is 40% of equity, with equal strategy budgets and a 20% per-entry cap within each budget. Orders use current IEX quotes and regular-session market fills, including near-close overnight entries. The $5 exit checks unrealized P/L before execution; the fill may differ. Stop monitoring leaves positions and outstanding orders in the account. Keep one server awake while trading. After restart, start the worker again to reconcile orders and resume monitoring. Confirmed external sales are imported at the broker fill price. An unexplained position mismatch holds that ticker for reconciliation. Review paper account activity before restarting after an error. The CLI observation loop remains signals-only. No live-trading endpoint is available.
+The Worker tab offers an explicit **Start automatic paper trading** control for an Alpaca paper account. The [paper portfolio](docs/PAPER_WORKER_GUIDE.md) caps capital at $10,000 with a default $1,000 cash reserve. Four weekly baskets share $7,500. Mean reversion, Insider Pullback and Distress Recovery share $900. Friday overnight has $300. The final $300 covers manual holdings and staged buy and hold. Unused allocations stay in cash. Existing Overnight, $5 Profit Target and Range Leaders positions keep their exit rules with new purchases disabled. Weekly and insider entries use day limit orders during the first 15 minutes. See the [worker guide](docs/PAPER_WORKER_GUIDE.md) for entry conditions and exits. Stop monitoring leaves positions and outstanding orders in the account. Keep one server awake while trading. After restart, start the worker again to reconcile orders and resume monitoring. Confirmed external sales are imported at the broker fill price. An unexplained position mismatch holds that ticker for reconciliation. Review paper account activity before restarting after an error. The CLI observation loop remains signals-only. No live-trading endpoint is available.
 
 ## Start on this computer
 
@@ -12,7 +14,11 @@ Double-click **Start QuantLab.cmd**, or run:
 .\.venv\Scripts\python.exe run.py serve --open
 ```
 
-Open <http://127.0.0.1:8765>. The server binds only to the loopback interface. Keep the terminal running; Ctrl+C stops it. To use another port: `run.py serve --port 8766 --open`.
+Open <http://127.0.0.1:8765>. QuantLab allows one local server per workspace. Launching again while a dashboard tab is open reuses that server. Keep the terminal running while you use the dashboard.
+
+**Closing the last QuantLab tab stops both workers and the server** after a four-second grace period for refreshes. A separate Live Worker tab counts as an open tab. Use **Quit QuantLab** in the header to shut down across all tabs immediately. In-progress work can take longer to finish. Shutting down leaves existing paper positions and submitted orders at Alpaca.
+
+For intentional background operation, start a fresh server with `run.py serve --open --keep-running`. In this mode, use **Quit QuantLab** or Ctrl+C in the terminal to stop it.
 
 The sample data runs without API keys.
 
@@ -31,13 +37,28 @@ Only Windows IANA timezone data is an external runtime dependency. Optional deve
 ## Use the application
 
 1. **Charts:** choose a dataset, change the date range, hover for prices, select a ticker to enlarge. SPY is a tradable S&P 500 ETF reference, not the actual S&P 500 index series. Sample prices are fabricated.
-2. **Strategies:** select a module, symbols, dates and parameters. Set capital, allocation and execution costs. Each new run defaults to **$1,000 of independent virtual capital**; stocks within a run share that portfolio, while sweep variants each receive a fresh balance. Existing experiments and replay sessions retain their original capital. The browser migrates its old default once; subsequent changes remain editable in Settings. Run one test, a JSON parameter sweep (up to **500 variants per batch**, unlimited batches), or three fixed-parameter walk-forward evaluation windows.
+2. **Strategies:** select a module, symbols, dates and parameters. Set capital, allocation and execution costs. Each new run defaults to **$10,000 of independent virtual capital**; stocks within a run share that portfolio, while sweep variants each receive a fresh balance. Existing experiments and replay sessions retain their original capital. The browser migrates its old default once; subsequent changes remain editable in Settings. Run one test, a JSON parameter sweep (up to **500 variants per batch**, unlimited batches), or three fixed-parameter walk-forward evaluation windows.
 3. **Experiments:** queued and completed runs, failures, parameters, dates, metrics and batch identifiers persist in SQLite. Sort by return, Sharpe or drawdown. All variants remain recorded, including unsuccessful ones. The interface shows the most recent 500; the database retains all.
 4. **Results:** equity and SPY price reference curves, drawdown, yearly results, trade history, holding time, recovery observations, costs, CAPM beta/realized alpha and assumptions. Export the full JSON manifest or trades CSV.
 5. **Insiders:** inspect imported SEC transactions, CSV events or legacy snapshots. Synthetic events use a separate source filter and cannot leak into real-data tests.
 6. **Data:** download Alpaca historical bars or import your own CSV. Dataset hashes include bars and provenance. Real prices are never replaced with fabricated fallbacks if a provider fails.
 7. **Replay:** start from the selected strategy. Advance one stored session at a time; open positions remain open. It recomputes the revealed prefix deterministically. Read-only account/quote connectors are available below it.
 8. **Settings:** browser-local execution defaults and connection status. The browser receives configured/not-configured flags, not secrets.
+
+## Highest Volume Day and strategy review
+
+In **Stock backtest → Strategies**, select **Highest Volume Day · Small-cap breakout**, enter a US stock ticker and choose **SIP**. Each stock batch saves the strict breakout and a comparison without the consolidation filter. In **Strategies**, select its saved dataset to change the profit target or trading costs. Qualifying volume days require dated market-cap data. [Setup, real-data results and the review of all 18 strategies](docs/research/STRATEGY_AUDIT.md)
+
+### 23/5 SIP stock backtests
+
+The **Trading session** selector defaults to **Regular US session**. Select **23/5 SIP · Nasdaq** or **23/5 SIP · NYSE Arca**, then choose Buy and hold or one of the two experimental overnight strategies. Start with one ticker and a short window because venue-specific bars require downloading individual SIP trades.
+
+The replay starts with the December 7, 2026 exchange trade date, which opens Sunday at 9 p.m. New York time. Evening prints beginning at 9 p.m. belong to the following trade date. Nasdaq pauses at 3:55 a.m. until premarket opens at 4 a.m. NYSE Arca trades through 4 a.m. Saved trades include exchange trade dates in the result and CSV. [Nasdaq schedule](https://www.nasdaqtrader.com/TraderNews.aspx?id=ETA2026-72) · [NYSE Arca hours and trade dates](https://www.nyse.com/publicdocs/nyse/markets/nyse-arca/rule-interpretations/2026/Extended_Hours_Trading_%28Arca_Equities%29_%2811.10.2026%29.pdf#page=3)
+
+Five-minute bars use raw prices and eligible prints from the selected exchange. The SIP cutoff is 16 minutes before the request time. Empty intervals remain empty. Entries and exits use a next-bar opening print within 50 basis points of the signal close after modeled costs. Orders expire when the next bar is missing or belongs to a different session segment. The replay does not estimate queue position or available liquidity. [Alpaca overnight SIP coverage](https://docs.alpaca.markets/us/docs/nms-exchanges-235-overnight-dec-6-2026-faq#market-data)
+
+- **Overnight momentum** tests whether a strong, sufficiently traded first half hour continues in the same direction.
+- **Overnight reversal** tests whether an early selloff that has started to rebound recovers further.
 
 ## SPY open-to-close experiment
 
@@ -51,7 +72,7 @@ Run the paired simulation with the cached dataset on this machine. The command p
 
 On a fresh checkout, use `--download` in place of `--dataset 94052216058e6fce` to fetch split-adjusted Alpaca SIP daily bars for 2017–2025 using the configured market data credentials. The experiment checks the full exchange calendar, including early closes. Daily open and close prices approximate execution. Finalized prior-session volume is available before the next open.
 
-Ordinary least squares and a shallow random forest forecast the next session's open-to-close return from five price and volume features. The first fit uses 2017–2019. Training expands annually through the 2023 evaluation, then both models are fitted through 2023 and frozen for 2024–2025. Each arm starts with $1,000, sizes entries at 20% of equity, and exits at the same session's close. Each side pays an assumed 2 basis points of half-spread, 2 of slippage and a $0.01 fee allowance. A model trades when its forecast exceeds break-even. The primary benchmark buys every open. The report also includes flat cash, a 20% initial buy-and-hold allocation (price return), and random dates matched to each model's yearly trade count. All three cost scenarios replay the primary signals. Drawdown uses end-of-session equity.
+Ordinary least squares and a shallow random forest forecast the next session's open-to-close return from five price and volume features. The first fit uses 2017–2019. Training expands annually through the 2023 evaluation, then both models are fitted through 2023 and frozen for 2024–2025. Each arm starts with $10,000, sizes entries at 20% of equity, and exits at the same session's close. Each side pays an assumed 2 basis points of half-spread, 2 of slippage and a $0.01 fee allowance. A model trades when its forecast exceeds break-even. The primary benchmark buys every open. The report also includes flat cash, a 20% initial buy-and-hold allocation (price return), and random dates matched to each model's yearly trade count. All three cost scenarios replay the primary signals. Drawdown uses end-of-session equity.
 
 ## One-shot paper signal worker
 
@@ -115,7 +136,7 @@ TRADING212_DEMO_API_SECRET=your_demo_secret
 
 Use paper/demo credentials. The Trading 212 connector's hostname is fixed to `demo.trading212.com`; its only operations are account summary and positions. The Alpaca account read is fixed to `paper-api.alpaca.markets`. Alpaca market data uses its separate data API. Account responses are shown locally in the Replay tab.
 
-Historical Alpaca downloads paginate bars, request split adjustment, and use the exchange calendar for holidays and early closes. SIP requests end at least 16 minutes ago to accommodate delayed historical access; actual access depends on account entitlement. Latest IEX quote reads are incomplete exchange coverage, not consolidated real-time market data. The dashboard refreshes research and job status automatically. Selecting **Start automatic paper trading** starts the server-side Alpaca paper worker. It continues checking for trades while the server is running, even if you close the browser. Provider calls have timeouts and bounded retries; jobs run serially to limit API pressure.
+Historical Alpaca downloads paginate bars, request split adjustment, and use the exchange calendar for holidays and early closes. SIP requests end at least 16 minutes ago to accommodate delayed historical access; actual access depends on account entitlement. Latest IEX quote reads are incomplete exchange coverage, not consolidated real-time market data. The dashboard refreshes research and job status automatically. Selecting **Start automatic paper trading** starts the server-side Alpaca paper worker. By default, closing the last QuantLab tab stops the worker and server after four seconds. To keep the worker running with the browser closed, launch the server with `run.py serve --open --keep-running`. Provider calls have timeouts and bounded retries; jobs run serially to limit API pressure.
 
 SEC fetches read recent submission metadata and non-derivative Form 4 transactions. The acceptance timestamp is the earliest assumed public availability; it does not model your scraper's delivery delay. Amendments are excluded rather than silently revising earlier decisions. The adapter does not yet archive every raw SEC response or fetch the complete historical submissions archive. For archival research, retain raw filings and model actual delivery timestamps.
 
@@ -163,52 +184,16 @@ Counting variants and reserving a holdout helps, but formal multiple-testing cor
 
 ## File structure
 
-```text
-Trading bot demo/
-├── run.py                       # Source checkout launcher
-├── Start QuantLab.cmd           # Windows launcher
-├── pyproject.toml
-├── requirements.txt
-├── requirements-dev.txt
-├── README.md
-├── RESEARCH_PLATFORM_PLAN.md     # Research background and future architecture
-├── docs/
-│   ├── DESIGN.md
-│   └── VALIDATION.md
-├── scripts/
-│   └── verify_sample.py          # Every module + 200-variant integration sweep
-├── src/quantlab/
-│   ├── cli.py
-│   ├── server.py                # Loopback HTTP API and static frontend
-│   ├── domain.py                # Bars, public events, signals, positions
-│   ├── features.py              # EMA, ATR, regression, z-scores
-│   ├── engine.py                # Deterministic portfolio event replay
-│   ├── analytics.py             # Daily metrics, CAPM, yearly breakdown
-│   ├── jobs.py                  # Queue, sweeps, holdout, session replay
-│   ├── storage.py               # SQLite + compressed bars + run exports
-│   ├── data/
-│   │   ├── providers.py         # Alpaca, SEC, CSV, read-only legacy adapter
-│   │   ├── trading212_demo.py   # GET-only demo account connector
-│   │   └── synthetic.py         # Deterministic fabricated fixtures
-│   ├── strategies/             # One file per strategy + registry/common helpers
-│   └── ui/
-│       ├── index.html
-│       ├── style.css
-│       └── app.js               # Local canvas charts, tabs, forms, jobs
-├── tests/
-│   ├── test_research.py
-│   └── test_http.py
-└── var/                         # Generated, ignored by Git
-    ├── research.sqlite          # Datasets, events, runs, holdout, replay
-    ├── market/*.csv.gz
-    ├── runs/<run-id>/
-    │   ├── result.json
-    │   ├── manifest.json
-    │   └── trades.csv
-    └── verification.json
-```
+The [project map](docs/PROJECT_STRUCTURE.md) lists the current paths, including replacements for commands in older chats.
 
-The application is one process with distinct domain, execution, storage, adapters and UI layers. It avoids empty service scaffolding. Strategy histories are bounded, read-only prefix views; indicator slices copy only the requested lookback, rather than copying a complete price history for every bar. Future migrations can split providers, add quote replay, or replace the chart renderer without placing API calls into strategy modules.
+| Directory | Contents |
+| --- | --- |
+| [src/quantlab](src/quantlab/) | Application, strategy registry, data providers, dashboard and paper worker |
+| [scripts](scripts/) | Collectors and operational commands, with separate folders for [experiments](scripts/experiments/), [replays](scripts/replays/) and [evidence studies](scripts/evidence/) |
+| [tests](tests/) | Core tests and suites for paper trading, strategies, experiments and evidence |
+| [docs](docs/) | Worker guide, experiment log, research reports, engineering notes and plans |
+| [archive](archive/README.md) | Completed studies, rejected variants and retired paper strategies |
+| `var/` | Local database, datasets, experiment outputs and paper state. Ignored by Git |
 
 ### Add a strategy
 
@@ -239,7 +224,7 @@ The V2 modules demonstrate composition: reuse a trend/reversion signal and gate 
 .\.venv\Scripts\python.exe scripts/verify_sample.py
 ```
 
-Tests use isolated temporary databases and synthetic fixtures. HTTP tests need permission to bind/connect to a temporary local socket. The integration script writes labelled verification experiments to the main research database and checks all 15 modules plus 200 sweep variants. Stop running other queued experiments before launching that script: startup recovery marks unfinished runs interrupted.
+Tests use isolated temporary databases and synthetic fixtures. HTTP tests need permission to bind/connect to a temporary local socket. The integration script writes labelled verification experiments to the main research database and checks sample-compatible strategies plus 200 sweep variants. Stop running other queued experiments before launching that script: startup recovery marks unfinished runs interrupted.
 
 Preserve `var/` to retain your dataset and experiment history. Stop the server before taking a simple file-copy backup of it; SQLite uses WAL sidecars while running. API keys are kept separately in `.env`.
 

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QuantLab 010 · Insider Pullback and company results</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1450px;padding:35px 5%;font:16px/1.53 system-ui,sans-serif;background:#f4f6f7;color:#152e3f}
+header{border-top:5px solid #08786d;padding-top:14px}
+h1,h2{letter-spacing:-.03em;line-height:1.13}h1{font-size:clamp(28px,4vw,47px);margin:18px 0}
+h2{font-size:24px;margin-top:30px}small{font-weight:700;color:#09685f;letter-spacing:1px}
+p{max-width:88ch}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+section,.cards div{padding:18px;background:white;border-radius:10px;border:1px solid #dfe6e9}
+strong{font-variant-numeric:tabular-nums}.cards strong{display:block;font-size:26px;margin:6px 0}
+.filters{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:16px}label{font-weight:650;font-size:14px}
+select,input{font:15px system-ui;color:inherit;padding:9px;border:1px solid #bdcbd3;border-radius:7px;display:block;margin-top:3px;background:white}
+.scroll{overflow:auto;max-height:680px}table{border-collapse:collapse;white-space:nowrap;min-width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{text-align:right;border-bottom:1px solid #e6eaed;padding:9px}
+th{background:#e8eff1;font-size:13px;position:sticky;top:0;z-index:2}
+th:first-child,td:first-child{position:sticky;left:0;text-align:left;background:#f8fafb}
+th:first-child{background:#e8eff1;z-index:3}
+#compare tr:first-child td{font-weight:bold;background:#e4f3ef}
+.positive,a{color:#006955}.negative{color:#a63627}.hint,details{font-size:14px;color:#425969}
+summary{cursor:pointer;font-weight:650}summary:hover,a:hover{color:#175a91}
+</style>
+<header><small>QUANTLAB &nbsp; / &nbsp; 010 &nbsp; / &nbsp; SIMULATION ONLY &nbsp; / &nbsp; 14 DEC 2026</small>
+<h1>Do better financials predict a better rebound?</h1>
+<p>Financial strength was a poor filter for these insider purchases. Fourteen original trades with at least three warning signs averaged $15.56 in profit. The 37 that cleared the financial strength test averaged $1.01. The sample is too small to infer what buyers knew or why they bought.</p></header>
+<div class="cards">
+<div><small>ORIGINAL NET</small><strong>$425.83</strong>81 trades · $93.21 drawdown</div>
+<div><small>ALL FIVE CHANGES</small><strong>$397.77</strong>58 trades · $135.17 drawdown</div>
+<div><small>SECTOR HOLD</small><strong>$436.22</strong>64 trades · $107.04 drawdown</div>
+<div><small>SALES FILTER</small><strong>$398.71</strong>69 trades · $78.41 drawdown</div>
+</div>
+<h2>Portfolio comparisons</h2>
+<section>
+<div class="filters">
+<label>Filing cohort<select id="period"><option value="all">Jan 2025 – Sep 2026</option><option value="2025">Full year 2025</option><option value="2025_Q1Q3">Jan–Sep 2025</option><option value="2026">Jan–Sep 2026</option></select></label>
+<label>Execution<select id="scenario"><option value="base">Standard costs</option><option value="double">Double costs</option><option value="delay">One session later</option></select></label>
+<label>Order after original<select id="sort"><option value="net">Highest net profit</option><option value="drawdown">Smallest drawdown</option><option value="trades">Most trades</option></select></label>
+</div>
+<div class="scroll"><table><thead><tr><th>Variant</th><th>Net</th><th>vs. original</th><th>Drawdown</th><th>Trades</th><th>Win rate</th><th>Active days</th><th>Avg. invested</th><th>SPY</th><th>Matched</th></tr></thead><tbody id="compare"></tbody></table></div>
+<p class="hint">USD after costs. Up to $900 of the $10,000 account, three positions at most. Costs are 8 basis points plus $0.01 each way. Drawdown uses daily closes. SPY and matched stocks use the same amounts and dates as each variant. The cards above always show both years at standard costs.</p>
+<details><summary>What the rules mean</summary>
+<p>The original waits one complete session after a public purchase filing, checks for at least three points of underperformance versus SPY over 20 sessions, then buys the next open and sells at the tenth close. The earlier entry branch uses prices through the filing date and requires improving sector breadth with fewer than half of peers falling.</p>
+<p>The warning signs are lower revenue, at least one percentage point of operating margin compression, lower diluted earnings per share, lower operating cash flow and a rise of at least two percentage points in noncurrent debt relative to assets. Tests compare fiscal periods year over year. Cash flow uses year-to-date reporting and 10-K comparisons use annual results. Earnings per share are compared with the prior year, not an analyst forecast. Single screens skip negative readings and leave missing readings alone. A weak report needs at least four measures and three warnings. A healthy report needs at least four measures and three passes. Two consecutive weak reports count as persistent.</p>
+<p>A results drop requires a loss of at least three points versus SPY around a recent 8-K Item 2.02 filing without broad sector selling. The results rule requires healthy financials in those cases. The freshness check also requires the statement filing date to be at least as recent as the results filing. The sector rule holds for 20 sessions when at least 60% of sector peers declined over five sessions. Two officers can raise a purchase to $450 if cash allows. The combined rule uses the results, persistent weakness, sector and officer rules. The full version adds earlier entries.</p>
+</details></section>
+<h2>What drove the longer hold?</h2>
+<p>In 2026, the longer hold added $48.53 on the same stocks. Changed entry availability cost $1.13. In 2025 the extra time cost $65.63 and changed availability gained $28.63. Over both years the entire $10.39 improvement disappeared after removing the best relative filing month. Results are exploratory.</p>
+<h2>Inspect the 164 original signals</h2>
+<section>
+<div class="filters">
+<label>Simulated status<select id="taken"><option value="yes">Entered</option><option value="no">Skipped for capacity</option><option value="all">All candidates</option></select></label>
+<label>Financials<select id="grade"><option value="all">All reports</option><option value="healthy">Healthy</option><option value="weak">Weak</option><option value="persistent">Two weak reports</option><option value="mixed">Mixed</option><option value="unclassified">Insufficient data</option></select></label>
+<label>Ticker<input id="ticker" placeholder="Search stocks" maxlength="10"></label></div>
+<p id="count"></p>
+<div class="scroll"><table><thead><tr><th>Stock</th><th>Entry</th><th>Status</th><th>Financials</th><th>Warnings</th><th>10-day net</th><th>SPY</th><th>Purchase</th><th>Statement</th><th>Results</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="hint">This table uses the original ten-session policy and standard costs across both years. Skipped signals are hypothetical. Their returns cannot be added to portfolio profit. Links open SEC filing indexes.</p></section>
+<p><a href="summary.csv">Comparisons</a> · <a href="trades.csv">Trades</a> · <a href="signals.csv">Financial inputs</a> · <a href="attribution.csv">Holding period analysis</a> · <a href="sensitivity.csv">Sensitivity</a></p>
+<script>
+const summary=__SUMMARY__,events=__EVENTS__;
+const names={original:"Original · 10 sessions",sales:"Skip falling revenue",margin:"Skip falling margin",eps:"Skip falling EPS",cash:"Skip falling operating cash flow",debt:"Skip rising debt ratio",healthy:"Require healthy report",avoid_weak:"Skip weak report",persistent:"Skip persistent weakness",results:"Confirm results drops",fresh_results:"Require fresh confirmation",sector_hold:"Longer hold during sector selloff",officers:"Prioritize multiple officers",improving_early:"Earlier entry on sector recovery",combined:"Combined · usual entry",full:"All five changes"};
+const money=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+const el=id=>document.getElementById(id);
+function cell(x){return '<td class="'+(x<0?'negative':'positive')+'">'+money.format(x)+'</td>'}
+function render(){
+ const list=summary.filter(r=>r.case===el('scenario').value&&r.period===el('period').value);
+ const base=list.find(r=>r.rule==='original'),key=el('sort').value;
+ const others=list.filter(r=>r!==base).sort((a,b)=>(a[key]-b[key])*(key==='drawdown'?1:-1));
+ el('compare').innerHTML=[base,...others].map(r=>'<tr><td>'+names[r.rule]+'</td>'+cell(r.net)+cell(r.net-base.net)+'<td>'+money.format(r.drawdown)+'</td><td>'+r.trades+'</td><td>'+(100*r.wins/r.trades).toFixed(1)+'%</td><td>'+r.active_days+'</td><td>'+money.format(r.avg_cost)+'</td>'+cell(r.spy)+cell(r.matched)+'</tr>').join('');
+ const state=el('taken').value,g=el('grade').value,q=el('ticker').value.toUpperCase().trim();
+ const show=events.filter(r=>(state==='all'||r.taken===(state==='yes'))&&(g==='all'||(g==='persistent'?r.persistent:r.grade===g))&&r.ticker.includes(q));
+ el('count').textContent=show.length+' signals'+(show.length?' · Mean net '+money.format(show.reduce((v,r)=>v+r.net,0)/show.length):'');
+ el('rows').innerHTML=show.map(r=>{
+  const link=(acc,label)=>acc?'<a target="_blank" rel="noopener" href="https://www.sec.gov/Archives/edgar/data/'+r.cik+'/'+acc.replaceAll('-','')+'/'+acc+'-index.htm">'+label+'</a>':'—';
+  return '<tr><td>'+r.ticker+'</td><td>'+r.entry.slice(0,10)+'</td><td>'+(r.taken?'Entered':'Skipped')+'</td><td>'+r.grade+'</td><td>'+r.red+' / '+r.available+'</td>'+cell(r.net)+cell(r.spy)+'<td>'+link(r.accession,r.filing.slice(0,10))+'</td><td>'+link(r.financial,r.statement_date)+'</td><td>'+link(r.results,'8-K')+'</td></tr>';
+ }).join('');
+}
+document.querySelectorAll('select,input').forEach(e=>e.addEventListener('input',render));render();
+</script></html>

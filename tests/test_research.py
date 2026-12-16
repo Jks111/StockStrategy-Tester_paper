@@ -2,8 +2,10 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
+from threading import Barrier
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -76,14 +78,14 @@ def simulate(
 
 
 class ExecutionTests(unittest.TestCase):
-    def test_default_portfolio_starts_with_one_thousand(self):
+    def test_default_portfolio_starts_with_ten_thousand(self):
         bars = [bar("2026-01-05"), bar("2026-01-06")]
         result = backtest(
             {"strategy": "buy_hold", "dataset": "test"}, dataset(bars), {"SPY": bars}, []
         )
-        self.assertEqual(result["spec"]["risk"]["capital"], 1000)
-        self.assertLess(result["metrics"]["end_equity"], 1000)
-        self.assertGreater(result["metrics"]["end_equity"], 990)
+        self.assertEqual(result["spec"]["risk"]["capital"], 10000)
+        self.assertLess(result["metrics"]["end_equity"], 10000)
+        self.assertGreater(result["metrics"]["end_equity"], 9900)
 
     def test_signal_cannot_fill_same_daily_bar(self):
         bars = [
@@ -524,6 +526,47 @@ class ExperimentTests(unittest.TestCase):
         self.service.pool.shutdown(wait=True)
         self.assertEqual(self.store.run(run_id)["status"], "complete")
 
+    def test_concurrent_first_access_to_holdout_returns_same_record(self):
+        wait_for_both = Barrier(2, timeout=5)
+        load = self.service.data
+
+        def simultaneous_load(dataset_id):
+            wait_for_both.wait()
+            return load(dataset_id)
+
+        with (
+            patch.object(self.service, "data", side_effect=simultaneous_load),
+            ThreadPoolExecutor(2) as pool,
+        ):
+            first, second = pool.map(self.service.holdout, [self.metadata] * 2)
+        self.assertEqual(first, second)
+        self.assertIsNone(first["final_run"])
+
+    def test_concurrent_final_reservation_creates_only_one_trial(self):
+        wait_for_both = Barrier(2, timeout=5)
+        prepare = self.service.prepare
+
+        def simultaneous_prepare(raw):
+            spec = prepare(raw)
+            wait_for_both.wait()
+            return spec
+
+        raw = {**self.spec(), "split": "final_holdout", "start": "2025-03-01", "end": "2025-02-01"}
+        with (
+            patch.object(self.service, "prepare", side_effect=simultaneous_prepare),
+            ThreadPoolExecutor(2) as pool,
+        ):
+            jobs = [pool.submit(self.service.submit, raw) for _ in range(2)]
+        completed = [job.result() for job in jobs if job.exception() is None]
+        self.assertEqual(len(completed), 1)
+        rejected, = [job.exception() for job in jobs if job.exception()]
+        self.assertIsInstance(rejected, ValueError)
+        holdout = self.service.holdout(self.metadata)
+        self.assertEqual(holdout["final_run"], completed[0])
+        run, = self.store.runs()
+        self.assertEqual(run["spec"]["start"], holdout["start"])
+        self.assertEqual(run["spec"]["end"], self.metadata["end"])
+
     def test_grid_prevalidates_all_and_caps_count(self):
         with self.assertRaises(ValueError):
             self.service.batch(self.spec(), {"lookback": [10, -3]})
@@ -539,6 +582,25 @@ class ExperimentTests(unittest.TestCase):
         self.assertEqual(second["index"], 1)
         self.assertEqual(len(second["result"]["equity"]), 2)
         self.assertEqual(len(second["result"]["open_positions"]), 1)
+
+    def test_replay_reveals_only_selected_symbols_and_keeps_state_after_empty_request(self):
+        meta = self.store.save_bars(
+            [
+                bar("2025-01-02", symbol="MSFT"),
+                bar("2025-01-03"),
+                bar("2025-01-06", symbol="MSFT"),
+                bar("2025-01-07"),
+                bar("2025-01-08"),
+            ],
+            {"source": "csv", "timeframe": "1Day"},
+        )
+        raw = {"dataset": meta["id"], "strategy": "buy_hold", "symbols": ["SPY"]}
+        first = self.service.replay(raw)
+        self.assertEqual(first["dates"], ["2025-01-03", "2025-01-07"])
+        with self.assertRaisesRegex(ValueError, "No bars for the selected symbols and dates"):
+            self.service.replay({**raw, "end": "2025-01-02"})
+        self.assertEqual(self.service.replay()["index"], 0)
+        self.assertEqual(self.service.replay(advance=True)["index"], 1)
 
     def test_walk_forward_windows_do_not_overlap(self):
         batch = self.service.walk_forward(self.spec())

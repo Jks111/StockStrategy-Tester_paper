@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Insider Distress Recovery • QuantLab 011</title>
+<style>
+*{box-sizing:border-box}body{max-width:1230px;margin:auto;padding:3% 4%;font:16px/1.5 system-ui;color:#162f38;background:#f4f6f5}h1{font-size:clamp(28px,4vw,48px);letter-spacing:-.04em;margin:.2em 0;line-height:1.12}h2{font-size:21px;margin:1.4em 0 .4em}small{color:#036554;font-weight:bold;letter-spacing:.1em}p{max-width:85ch}label{display:inline-block;margin:8px 20px 8px 0;font-size:14px;font-weight:bold}select{font:inherit;display:block;padding:9px;border-radius:6px;border:1px solid #aac2bb;background:white;color:inherit}section{overflow:auto;background:white;border-radius:10px;border:1px solid #d6e0df}table{width:100%;text-align:right;font-size:14px;font-variant-numeric:tabular-nums;border-collapse:collapse;white-space:nowrap}th,td{padding:9px 11px;border-bottom:1px solid #e6eceb}th{font-size:13px;background:#1a3b43;color:white}td:first-child,th:first-child{text-align:left;position:sticky;left:0}td:first-child{background:inherit;font-weight:600}tr{background:white}tr.selected{background:#d7f0e9}tr:hover{background:#e8f4f1}a{color:#006d59}strong{color:#006653}#insight{padding:16px 21px;border-left:4px solid #068975;background:white}#detail{max-height:405px}#detail th{position:sticky;top:0;z-index:1}.neg{color:#a6361f}footer{margin-top:24px;color:#516469;font-size:14px}
+</style>
+<small>QUANTLAB &nbsp; / &nbsp; RESEARCH 011 &nbsp; / &nbsp; SIMULATION</small>
+<h1>Insider Distress Recovery</h1>
+<p>When a director or officer buys after a pullback, does a weak financial report make a rebound more likely? Each replay uses up to $900 of a $10,000 account across three stocks.</p>
+<label>Filing period<select id="period"><option value="all">Jan 2025 – Sep 2026</option><option value="2025">Full year 2025</option><option value="2025_Q1Q3">Jan – Sep 2025</option><option value="2026">Jan – Sep 2026</option></select></label>
+<label>Execution<select id="scenario"><option value="base">Standard costs</option><option value="double">Double costs</option><option value="delay">One extra session late</option></select></label>
+<label>Inspect strategy<select id="rule"></select></label>
+<p id="insight" aria-live="polite"></p>
+<section><table><thead><tr><th>Strategy</th><th>Net</th><th>vs original</th><th>Drawdown</th><th>Wins / trades</th><th>Active days</th><th>Avg invested</th><th>SPY</th><th>Matched</th></tr></thead><tbody id="rows"></tbody></table></section>
+<h2>Trade ledger</h2><p id="subtitle"></p>
+<section id="detail"><table><thead><tr><th>Stock</th><th>Filing</th><th>Entry</th><th>Exit</th><th>Recovery</th><th>Capital</th><th>Net</th><th>SPY</th><th>Matched</th></tr></thead><tbody id="trades"></tbody></table></section>
+<h2>How to read this test</h2>
+<p>Pullback requires at least $100,000 of qualifying insider purchases and a 20-session return at least three percentage points below SPY. Recovery requires deterioration on at least three indicators, four measured, positive equity, operating cash flow above zero or a current ratio of at least one, and no recent bankruptcy or financial statement non-reliance notice.</p>
+<p>The weighted combination ranks recovery first and allows up to $450 for it. Other entries get up to $300, with a $150 minimum. The default exit is the tenth session close. The reserved version leaves space for recovery by limiting other trades to two. The strict version requires an officer and a severe decline.</p>
+<p>All figures use full trade outcomes grouped by filing date. The daily closing drawdown can miss intraday losses. SPY and comparable stocks use the same trade dates, sizes and costs. Average invested is the daily entry cost of open positions, including idle days at zero. Standard costs are 0.08% and $0.01 per side.</p>
+<p><strong>Exploratory evidence.</strong> The 2026 period has just five qualifying recovery trades. Both years informed strategy design. Short interest is lagged and trading volume cannot identify institutional sellers.</p>
+<footer><a href="summary.csv">All comparisons</a> &nbsp; · &nbsp; <a href="signals.csv">Signal inputs</a> &nbsp; · &nbsp; <a href="changes.csv">Allocation changes</a> &nbsp; · &nbsp; <a href="paired_exits.csv">Exit timing</a> &nbsp; · &nbsp; <a href="selection.csv">Quarterly decisions</a> &nbsp; · &nbsp; <a href="diagnostics.json">Randomization check</a></footer>
+<script>
+const summary=__SUMMARY__, ledger=__LEDGER__;
+const labels={original:"Original Pullback",recovery:"Distress Recovery",tilt:"Weighted combination",priority:"Priority only",reserve:"One reserved place",extend:"Combined · longer recovery",persistent_extend:"Combined · longer if persistent",weak:"Weak reports only",severe:"Recovery · severe decline",officer:"Recovery · officer",strict:"Recovery · severe + officer",volume:"Recovery · unusual volume",short:"Recovery · ≥3 days to cover",five:"Recovery · 5 sessions",twenty:"Recovery · 20 sessions",persistent_hold:"Recovery · longer if persistent"};
+const el=id=>document.getElementById(id);
+const usd=n=>(n<0?"−":"")+"$"+Math.abs(n).toFixed(2);
+const cell=n=>'<td class="'+(n<0?'neg':'')+'">'+usd(n)+'</td>';
+el("rule").innerHTML=Object.entries(labels).map(([v,n])=>'<option value="'+v+'">'+n+'</option>').join("");
+el("rule").value="tilt";
+function render(){
+ const p=el("period").value,s=el("scenario").value,k=el("rule").value;
+ const subset=summary.filter(r=>r.case===s&&r.period===p);
+ const m=subset.find(r=>r.rule===k);
+ el("insight").innerHTML='<strong>'+labels[k]+' earned '+usd(m.net)+'</strong> after '+usd(m.costs)+' in costs. Removing its best filing month leaves '+usd(m.without_best_month)+'. Peak capital was '+usd(m.peak)+'.';
+ el("rows").innerHTML=Object.keys(labels).map(key=>{
+ const r=subset.find(x=>x.rule===key);
+ return '<tr class="'+(key===k?'selected':'')+'"><td>'+labels[key]+'</td>'+cell(r.net)+cell(r.gain)+cell(r.drawdown)+'<td>'+r.wins+' / '+r.trades+'</td><td>'+r.active_days+'</td>'+cell(r.avg_cost)+cell(r.spy)+cell(r.matched)+'</tr>';
+ }).join("");
+ const trades=ledger.filter(r=>r.rule===k&&r.case===s&&(p==="all"||(p==="2025_Q1Q3"?r.filed.slice(0,10)<="2025-09-30":r.filed.startsWith(p))));
+ el("subtitle").textContent=labels[k]+" · "+trades.length+" trades";
+ el("trades").innerHTML=trades.map(r=>'<tr><td>'+r.ticker+'</td>'+[r.filed,r.entry,r.exit].map(v=>'<td>'+v.slice(0,10)+'</td>').join("")+'<td>'+(r.recovery?"Yes":"—")+'</td>'+cell(r.slot)+cell(r.net)+cell(r.spy)+cell(r.matched)+'</tr>').join("");
+}
+for(const id of ["period","scenario","rule"])el(id).onchange=render;
+render();
+</script></html>

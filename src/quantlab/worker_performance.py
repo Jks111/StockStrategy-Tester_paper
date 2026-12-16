@@ -5,6 +5,7 @@ from collections import defaultdict, deque
 from decimal import ROUND_CEILING, ROUND_FLOOR
 from decimal import Decimal as D
 
+from .domain import instant
 from .strategies import definition
 
 CENT = D(".01")
@@ -31,10 +32,23 @@ def allocate_fees(groups):
     return totals
 
 
+def consume_lots(queue, qty, price):
+    profit = D(0)
+    while qty > 0 and queue:
+        matched = min(queue[0][0], qty)
+        profit += matched * (price - queue[0][1])
+        qty -= matched
+        queue[0][0] -= matched
+        if not queue[0][0]:
+            queue.popleft()
+    return profit, qty
+
+
 def performance(db, account, strategies, symbols):
     fills = db.execute(
         """
-        SELECT o.*, (SELECT j.time FROM worker_journal j WHERE j.kind='broker'
+        SELECT o.*, (SELECT COALESCE(json_extract(j.context,'$.executed_at'),j.time)
+            FROM worker_journal j WHERE j.kind='broker'
             AND json_extract(j.context,'$.order_id')=o.cid
             AND CAST(json_extract(j.context,'$.filled_qty') AS REAL)>0
             ORDER BY j.id LIMIT 1) AS observed
@@ -55,15 +69,8 @@ def performance(db, account, strategies, symbols):
             queue.append([qty, price, row["observed"], row["day"]])
             continue
         groups[row["day"], "sec"][s] += qty * price * SEC_RATE
-        profit = D(0)
-        while qty > 0 and queue:
-            matched = min(queue[0][0], qty)
-            profit += matched * (price - queue[0][1])
-            qty -= matched
-            queue[0][0] -= matched
-            if not queue[0][0]:
-                queue.popleft()
-        if qty:
+        profit, unmatched = consume_lots(queue, qty, price)
+        if unmatched:
             raise ValueError("Worker sell exceeds recorded strategy holdings")
         realized[s] += profit
         sell_profits[row["cid"]] = profit
@@ -73,7 +80,7 @@ def performance(db, account, strategies, symbols):
     for symbol in symbols:
         row = db.execute(
             """
-            SELECT json_extract(context,'$.quote') FROM worker_journal
+            SELECT json_extract(context,'$.quote'), time FROM worker_journal
             WHERE kind='decision' AND symbol=?
               AND json_extract(context,'$.quote.bp')>0
               AND json_extract(context,'$.quote.ap')>=json_extract(context,'$.quote.bp')
@@ -83,7 +90,10 @@ def performance(db, account, strategies, symbols):
             (symbol,),
         ).fetchone()
         if row:
-            marks[symbol] = json.loads(row[0])
+            mark = json.loads(row[0])
+            quote_time = instant(mark["t"])
+            if 0 <= (instant(row[1]) - quote_time).total_seconds() <= 60:
+                marks[symbol] = (mark, quote_time)
 
     result = []
     for s in strategies:
@@ -92,12 +102,13 @@ def performance(db, account, strategies, symbols):
         complete = True
         for symbol in symbols:
             for qty, price, opened, day in lots[s, symbol]:
-                mark = marks.get(symbol)
                 pnl = None
-                if mark:
+                mark, quote_time = marks.get(symbol, (None, None))
+                if mark and (opened is None or quote_time >= instant(opened)):
                     pnl = qty * (D(str(mark["bp"])) - price)
                     unrealized += pnl
                 else:
+                    mark = None
                     complete = False
                 holdings.append(
                     dict(

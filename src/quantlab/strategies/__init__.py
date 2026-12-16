@@ -1,6 +1,17 @@
 """Each module owns a strategy; the registry supplies discovery and defaults."""
 
+from functools import partial
 from importlib import import_module
+
+from . import fast_dollar_exit, intraday_reclaim, overnight_sip
+from .day_patterns import DAY_PATTERNS, evaluate_pattern
+from .insiders import NAMES as INSIDER_NAMES
+from .opening_ema_trailing import ATR_ID, TRAILING_STRATEGIES, evaluate_atr
+from .opening_ema_trailing import ID as TRAILING_EMA
+from .weekly_peers import NAMES as WEEKLY_NAMES
+
+BAR_DAY_STRATEGIES = (*DAY_PATTERNS, *TRAILING_STRATEGIES)
+OPTIONAL_DAY_STRATEGIES = (*BAR_DAY_STRATEGIES, fast_dollar_exit.ID)
 
 DEFINITIONS = [
     (
@@ -34,6 +45,14 @@ DEFINITIONS = [
         "5Min",
         {"ema_length": 12, "atr_multiple": 2.0, "allow_short": False},
         "First 09:30–09:35 candle versus EMA; ATR trail and EMA momentum exit.",
+    ),
+    (
+        "highest_volume_day",
+        "Highest Volume Day · Small-cap breakout",
+        "breakout",
+        "5Min",
+        {"require_box": True, "target_rule": "measured"},
+        "Premarket SIP volume ≥1M shares and ≥90% of the prior 252-session record, U.S. common equity under $3B. Buy a confirmed regular-session breakout. Turn off the consolidation filter for the matched baseline.",
     ),
     (
         "opening_range",
@@ -166,6 +185,35 @@ DEFINITIONS = [
         {"target_cash": 5.0, "hold_bars": 60, "atr_multiple": 3.0},
         "Net cash target after modelled order costs, in dataset currency, with loss and time limits. No guarantee of reaching €5.",
     ),
+    *(
+        (key, name, "intraday", "5Min", {}, description)
+        for key, (name, description) in DAY_PATTERNS.items()
+    ),
+    (
+        TRAILING_EMA,
+        "Opening EMA · 2% trailing distance, 5% target",
+        "intraday",
+        "5Min",
+        {"ema_length": 12},
+        "Buy an opening close above the EMA. Trail by 2% of the entry fill price from the highest observed price and take profit at 5% above entry.",
+    ),
+    (
+        ATR_ID,
+        "Opening EMA · volatility-scaled trail",
+        "intraday",
+        "5Min",
+        {"ema_length": 12},
+        "Set the trail to twice the five-minute ATR(14) at entry and the target to 2.5 times that distance above the fill. Position size respects the strategy's dollar risk budget.",
+    ),
+    ("sideways_intraday", "Intraday sideways range · Moving exits", "reversion", "5Min",
+     {"moving_exits": True, "fixed_target": False, "confirm_bounce": False, "min_target_cost_multiple": 0}, "Repeated one-hour range. Optionally require a bounce above the lower quarter or keep the profit target fixed while the stop rises."),
+    ("sideways_breakout", "Sideways range · Volume breakout", "intraday", "5Min",
+     {"min_target_cost_multiple": 3, "require_retest": False, "stop_range_fraction": .25, "purchase_eur": 100}, "Buy a volume-confirmed breakout above an hourly range, optionally after a retest. One entry per stock per session."),
+    ("range_leaders", "Range leaders · Monthly basket", "momentum", "1Day",
+     {"purchase_eur": 100}, "Rank prior winners after a sideways month. Select 3–10 stocks up to the position cap. Use a shared US daily dataset with six months of history. Exit one range width away or at month-end."),
+    ("sideways_range", "Sideways range · Buy near support", "reversion", "1Day",
+     {"hold_bars": 10, "require_mobius": False}, "Buy the next open near support in a liquid, repeatedly visited 20-session range. Optionally require all ten CHOP readings above 61.8."),
+    *overnight_sip.DEFINITIONS,
 ]
 
 
@@ -177,6 +225,16 @@ def catalog():
 
 
 def definition(strategy_id):
+    if strategy_id in INSIDER_NAMES:
+        return {"id": strategy_id, "name": INSIDER_NAMES[strategy_id], "family": "insider",
+                "timeframe": "1Day", "defaults": {"hold_bars": 10}}
+    if strategy_id in WEEKLY_NAMES:
+        return {"id": strategy_id, "name": WEEKLY_NAMES[strategy_id], "family": "weekly",
+                "timeframe": "1Day", "defaults": {"purchase_eur": 100}}
+    if strategy_id == intraday_reclaim.ID:
+        return intraday_reclaim.DESCRIPTION
+    if strategy_id == fast_dollar_exit.ID:
+        return fast_dollar_exit.DESCRIPTION
     for row in catalog():
         if row["id"] == strategy_id:
             return row
@@ -184,5 +242,10 @@ def definition(strategy_id):
 
 
 def load(strategy_id):
-    definition(strategy_id)
+    if strategy_id == ATR_ID:
+        return evaluate_atr
+    if strategy_id in DAY_PATTERNS:
+        return partial(evaluate_pattern, strategy_id)
+    if definition(strategy_id)["family"] == "overnight_sip":
+        return partial(overnight_sip.evaluate, strategy_id)
     return import_module(f"quantlab.strategies.{strategy_id}").evaluate

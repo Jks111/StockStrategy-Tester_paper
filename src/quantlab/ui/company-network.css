@@ -1,0 +1,399 @@
+#network {
+  --network-bg: #0b1013;
+  --network-panel: #10171a;
+  --network-border: #243236;
+  --network-muted: #9aabad;
+  --network-company: #84dfb3;
+  --network-business: #f4bc86;
+  --network-source: #a6b8eb;
+  --network-benchmark: #acd5df;
+  --network-stage-height: clamp(390px, calc(100vh - 335px), 660px);
+  color: #edf3f1;
+}
+
+.network-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 9px 0 19px;
+}
+
+.network-heading h1 {
+  margin: 0 0 7px;
+  font-size: clamp(29px, 3.2vw, 42px);
+  letter-spacing: -.04em;
+  line-height: 1.12;
+}
+
+.network-heading p {
+  margin: 0;
+  color: var(--network-muted);
+  font: 12px var(--mono);
+}
+
+#network a.network-popout {
+  flex: none;
+  background: #141c1f;
+  border-color: var(--network-border);
+}
+
+.network-popout span {
+  color: var(--network-company);
+  margin-left: 5px;
+}
+
+.network-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(265px, 310px);
+  gap: 14px;
+  align-items: stretch;
+}
+
+.network-map,
+.network-inspector {
+  min-width: 0;
+  border: 1px solid var(--network-border);
+  border-radius: 13px;
+  background: var(--network-panel);
+}
+
+.network-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 13px;
+  border-bottom: 1px solid var(--network-border);
+}
+
+.network-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.network-search {
+  position: relative;
+  flex: 1;
+  max-width: 350px;
+  min-width: 0;
+}
+
+.network-search::before {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 12px;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid #91a4a7;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.network-search::after {
+  content: '';
+  position: absolute;
+  left: 22px;
+  top: 23px;
+  width: 5px;
+  height: 1.5px;
+  transform: rotate(48deg);
+  background: #91a4a7;
+  pointer-events: none;
+}
+
+#network-search {
+  height: 37px;
+  background: #0a1013;
+  color: #edf3f1;
+  border-color: var(--network-border);
+  padding-left: 36px;
+  border-radius: 8px;
+}
+
+#network-search::placeholder { color: #9aabad; }
+
+#network-search-results {
+  list-style: none;
+  padding: 4px;
+  margin: 5px 0 0;
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  z-index: 5;
+  border: 1px solid #3a4c4f;
+  background: #141c20;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px #0008;
+}
+
+#network-search-results li { font-size: 13px; }
+#network-search-results li:only-child:not(:has(button)) { padding: 7px; }
+#network-search-results button { width: 100%; text-align: left; border-color: transparent; }
+
+.network-filters {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: #0a1013;
+  border: 1px solid var(--network-border);
+  border-radius: 8px;
+  margin-left: auto;
+}
+
+.network-filters button {
+  padding: 5px 9px;
+  border-color: transparent;
+  border-radius: 5px;
+  line-height: 17px;
+  font-size: 12px;
+  color: var(--network-muted);
+  background: transparent;
+  white-space: nowrap;
+}
+
+.network-filters button[aria-pressed='true'] {
+  color: #d5f9e4;
+  background: #203832;
+  border-color: #304d43;
+}
+
+#network-refresh {
+  flex: none;
+  width: 37px;
+  height: 37px;
+  padding: 0;
+  background: #131d20;
+  border-color: var(--network-border);
+  border-radius: 8px;
+  font-size: 21px;
+}
+
+.network-stage {
+  position: relative;
+  isolation: isolate;
+  height: var(--network-stage-height);
+  overflow: hidden;
+  background-color: var(--network-bg);
+  background-image: radial-gradient(ellipse at 51% 46%, #193734ae 0%, transparent 64%), radial-gradient(circle, #3b515687 1px, transparent 1.25px);
+  background-size: 100% 100%, 23px 23px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.network-stage.is-dragging { cursor: grabbing; }
+#network-edges, #network-nodes { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#network-edges { display: block; }
+
+#network .network-node {
+  --node-color: var(--network-source);
+  position: absolute;
+  z-index: 1;
+  transform-origin: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 33px;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--node-color) 39%, #182326);
+  border-radius: 6px;
+  background: #121b20;
+  color: #ebf1f3;
+  font: 12px var(--mono);
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+  box-shadow: 0 4px 11px #0006;
+}
+
+#network .network-node[data-kind='company'] {
+  --node-color: var(--network-company);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 123px;
+  min-height: 63px;
+  padding: 8px 11px;
+  background: linear-gradient(145deg, #1a352d, #132722);
+  color: #edfff4;
+  border-color: #629784;
+  border-radius: 10px;
+  box-shadow: 0 0 0 4px #72e5b214, 0 5px 22px #071f17cc;
+}
+
+.network-node-ticker {
+  font-size: 23px;
+  line-height: 1.08;
+  letter-spacing: -.045em;
+  font-weight: 700;
+}
+
+.network-node-name { color: #b8cfcb; font: 11px system-ui, sans-serif; }
+#network .network-node[data-kind='business'] { --node-color: var(--network-business); }
+#network .network-node[data-kind='benchmark'] { --node-color: var(--network-benchmark); }
+#network .network-node[hidden] { display: none; }
+
+#network .network-node.is-muted { opacity: .66; }
+#network .network-node.is-muted[data-kind='company'] { opacity: .88; }
+#network .network-node:hover,
+#network .network-node:focus-visible,
+#network .network-node[aria-pressed='true'] {
+  z-index: 2;
+  opacity: 1;
+  border-color: var(--node-color);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--node-color) 16%, transparent), 0 6px 20px #000a;
+}
+
+.network-node-glyph,
+.network-legend li::before {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--node-color);
+  flex: none;
+}
+
+[data-kind='business'] .network-node-glyph,
+.network-legend li[data-kind='business']::before { border-radius: 1px; transform: rotate(45deg); }
+[data-kind='benchmark'] .network-node-glyph,
+.network-legend li[data-kind='benchmark']::before { background: transparent; border: 1px solid var(--node-color); }
+
+.network-camera {
+  position: absolute;
+  z-index: 3;
+  bottom: 13px;
+  left: 13px;
+  display: flex;
+  background: #111a1e;
+  border: 1px solid #334448;
+  border-radius: 7px;
+  box-shadow: 0 3px 14px #0005;
+}
+
+.network-camera button {
+  padding: 6px 9px;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  min-width: 30px;
+}
+
+.network-camera button + button { border-left: 1px solid #334448; }
+.network-camera button:hover, #network-refresh:hover { background: #203238; }
+
+.network-map-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 43px;
+  padding: 7px 13px;
+  border-top: 1px solid var(--network-border);
+  font-size: 11px;
+  color: var(--network-muted);
+}
+
+.network-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; list-style: none; padding: 0; margin: 0; }
+.network-legend li { display: flex; align-items: center; gap: 6px; }
+.network-legend li::before { content: ''; }
+.network-legend li[data-kind='company'] { --node-color: var(--network-company); }
+.network-legend li[data-kind='business'] { --node-color: var(--network-business); }
+.network-legend li[data-kind='source'] { --node-color: var(--network-source); }
+.network-legend li[data-kind='benchmark'] { --node-color: var(--network-benchmark); }
+.network-legend li[data-kind='shared']::before { width: 13px; height: 0; border-top: 1px dashed var(--network-company); border-radius: 0; background: none; }
+
+.network-inspector {
+  padding: 17px 15px 13px;
+  min-height: 150px;
+  max-height: calc(var(--network-stage-height) + 105px);
+  overflow: auto;
+  scrollbar-color: #3a5152 transparent;
+}
+
+.network-inspector-kind {
+  margin: 0 0 7px;
+  color: var(--network-company);
+  font: 11px var(--mono);
+}
+
+.network-inspector h2 { font-size: 22px; line-height: 1.17; letter-spacing: -.025em; margin: 0 0 5px; }
+.network-inspector p.network-description { margin: 0 0 11px; font-size: 12px; color: var(--network-muted); }
+.network-inspector h3 { margin: 15px 0 7px; font-size: 13px; }
+.network-inspector .network-original { font-size: 12px; color: #b4d4ef; }
+
+.network-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: 8px;
+  margin: 13px 0;
+}
+
+.network-fact { border: 1px solid #27383b; background: #0c1316; border-radius: 7px; padding: 8px; min-width: 0; }
+.network-fact dt { color: var(--network-muted); font-size: 11px; }
+.network-fact dd { margin: 5px 0 0; color: #e5f4ec; font: 17px var(--mono); }
+.network-fact small { display: block; margin-top: 4px; color: var(--network-muted); font: 10px var(--mono); }
+
+.network-connections { list-style: none; padding: 0; margin: 0; }
+.network-connection { display: flex; gap: 4px; border-top: 1px solid var(--network-border); align-items: center; }
+.network-connection:last-child { border-bottom: 1px solid var(--network-border); }
+
+#network .network-neighbor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  min-width: 0;
+  gap: 3px;
+  padding: 8px 3px;
+  background: transparent;
+  border: 1px solid transparent;
+  white-space: normal;
+}
+
+#network .network-neighbor:hover { background: #1c292d; }
+.network-neighbor strong { font-size: 12px; }
+.network-neighbor small { font-size: 11px; color: var(--network-muted); }
+.network-connection > a { flex: none; padding: 7px; color: #b4d4ef; }
+
+.network-companies { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+#network .network-company-shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  background: #11181a;
+  border-color: var(--network-border);
+  border-radius: 7px;
+}
+
+.network-company-shortcut strong { color: var(--network-company); font: 600 12px var(--mono); }
+.network-company-shortcut span { color: #bccacd; font-size: 12px; }
+#network .network-company-shortcut[aria-pressed='true'] { border-color: #669587; background: #19312b; }
+
+@media (max-width: 900px) {
+  .network-workspace { grid-template-columns: minmax(0, 1fr); }
+  .network-inspector { max-height: none; }
+}
+
+@media (max-width: 550px) {
+  .network-heading { gap: 9px; align-items: flex-start; }
+  #network a.network-popout { padding: 5px 7px; font-size: 11px; }
+  .network-toolbar { flex-wrap: wrap; }
+  .network-search { flex-basis: 100%; max-width: none; }
+  .network-filters { margin-left: 0; }
+  #network-refresh { margin-left: auto; }
+  .network-stage { height: 425px; }
+}

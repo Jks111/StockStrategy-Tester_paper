@@ -9,6 +9,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
+from http.client import HTTPException
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -29,6 +30,29 @@ def credentials():
     return values
 
 
+class ProviderRequestError(ValueError):
+    def __init__(self, message, *, status=None, retryable=False):
+        super().__init__(message)
+        self.status = status
+        self.retryable = retryable
+
+    @classmethod
+    def http(cls, status):
+        if status in (401, 403):
+            detail = "Check your credentials and access"
+        elif status == 429:
+            detail = "Rate limit reached"
+        elif status >= 500 or status == 408:
+            detail = "Temporary provider error"
+        else:
+            detail = "Check the requested resource or parameters"
+        return cls(
+            f"Provider returned HTTP {status}. {detail}.",
+            status=status,
+            retryable=status in (408, 429) or 500 <= status < 600,
+        )
+
+
 def request_json(url, headers=None):
     # Broker requests have fixed HTTPS endpoints. Never forward their keys on redirects.
     authenticated = any(
@@ -45,15 +69,22 @@ def request_json(url, headers=None):
             with open_url(urllib.request.Request(url, headers=headers or {}), timeout=25) as r:
                 return json.load(r)
         except urllib.error.HTTPError as error:
-            if error.code == 429 and attempt < 3:
+            status = error.code
+            error.close()
+            if status == 429 and attempt < 3:
                 time.sleep(min(15, 2 ** (attempt + 1)))
                 continue
-            raise ValueError(
-                f"Provider returned HTTP {error.code}; check credentials, feed entitlement and request dates"
+            raise ProviderRequestError.http(status) from None
+        except TimeoutError:
+            raise ProviderRequestError("Provider request timed out.", retryable=True) from None
+        except (OSError, HTTPException):
+            raise ProviderRequestError(
+                "Could not reach the provider. Check network access.", retryable=True
             ) from None
-        except urllib.error.URLError:
-            raise ValueError("Provider connection failed; check network access") from None
-    raise ValueError("Provider rate limit exceeded")
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise ProviderRequestError(
+                "Provider returned an unreadable response.", retryable=True
+            ) from None
 
 
 class _RejectRedirects(urllib.request.HTTPRedirectHandler):
@@ -69,8 +100,32 @@ class Alpaca:
             raise ValueError("Add ALPACA_API_KEY and ALPACA_API_SECRET to the local .env file")
         self.headers = {"APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": secret}
 
-    def history(self, symbols, start, end, timeframe="1Day", feed="sip", *, cutoff=None):
-        if timeframe not in ("1Day", "5Min", "1Min") or feed not in ("sip", "iex"):
+    def sip_trades(self, symbol, start, end):
+        params = {
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+            "feed": "sip",
+            "limit": 10000,
+            "sort": "asc",
+        }
+        endpoint = "https://data.alpaca.markets/v2/stocks/" + urllib.parse.quote(symbol, safe="")
+        for _ in range(1000):
+            page = request_json(
+                endpoint + "/trades?" + urllib.parse.urlencode(params), self.headers
+            )
+            yield from page.get("trades") or ()
+            token = page.get("next_page_token")
+            if not token:
+                return
+            if token == params.get("page_token"):
+                raise ValueError("Alpaca repeated a trade page. Retry the backtest.")
+            params["page_token"] = token
+        raise ValueError("SIP trade download exceeded 1,000 pages. Choose a shorter window.")
+
+    def history(self, symbols, start, end, timeframe="1Day", feed="sip", *, cutoff=None,
+                premarket=False, adjustment="split"):
+        if (timeframe not in ("1Day", "5Min", "1Min") or feed not in ("sip", "iex")
+                or adjustment not in ("raw", "split", "all")):
             raise ValueError("Unsupported timeframe/feed")
         completed_only = cutoff is not None
         if cutoff is None:
@@ -87,7 +142,7 @@ class Alpaca:
             "end": end_dt.isoformat(),
             "timeframe": timeframe,
             "feed": feed,
-            "adjustment": "split",
+            "adjustment": adjustment,
             "limit": 10000,
             "sort": "asc",
         }
@@ -119,7 +174,8 @@ class Alpaca:
                     open_time = datetime.fromisoformat(session + "T" + entry["open"]).replace(
                         tzinfo=NY
                     )
-                    if timeframe != "1Day" and not open_time <= dt < close_time:
+                    first_time = open_time.replace(hour=4, minute=0) if premarket else open_time
+                    if timeframe != "1Day" and not first_time <= dt < close_time:
                         continue
                     if completed_only:
                         bar_end = min(dt + interval, close_time) if interval else close_time

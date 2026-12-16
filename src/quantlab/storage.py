@@ -24,6 +24,17 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
 
 
+def read_bars(path):
+    result = {}
+    with gzip.open(path, "rt", encoding="utf8") as f:
+        for row in csv.DictReader(f):
+            for key in ("open", "high", "low", "close", "volume"):
+                row[key] = float(row[key])
+            b = Bar(**row)
+            result.setdefault(b.symbol, []).append(b)
+    return result
+
+
 class Store:
     def __init__(self, root=STATE):
         self.root = Path(root)
@@ -39,6 +50,7 @@ class Store:
             CREATE TABLE IF NOT EXISTS insider_events(event_id TEXT PRIMARY KEY, payload TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, created TEXT, status TEXT, spec TEXT,
                 progress REAL DEFAULT 0, message TEXT DEFAULT '', metrics TEXT, batch_id TEXT);
+            CREATE TABLE IF NOT EXISTS holdouts(dataset_id TEXT PRIMARY KEY, start TEXT, final_run TEXT);
             CREATE TABLE IF NOT EXISTS stock_batches(
                 id TEXT PRIMARY KEY, created TEXT NOT NULL, report TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS factor_comparisons(
@@ -63,7 +75,7 @@ class Store:
             ]
 
     def overview(self):
-        tables = ("datasets", "insider_events", "runs", "holdouts", "replay")
+        tables = ("datasets", "insider_events", "runs", "holdouts", "replay", "worker_daily_reports")
         with self.connect() as c:
             present = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             counts = {
@@ -138,14 +150,7 @@ class Store:
 
     def load_bars(self, dataset_id):
         self.dataset(dataset_id)  # only registered identifiers can become paths
-        result = {}
-        with gzip.open(self.root / "market" / f"{dataset_id}.csv.gz", "rt", encoding="utf8") as f:
-            for row in csv.DictReader(f):
-                for key in ("open", "high", "low", "close", "volume"):
-                    row[key] = float(row[key])
-                b = Bar(**row)
-                result.setdefault(b.symbol, []).append(b)
-        return result
+        return read_bars(self.root / "market" / f"{dataset_id}.csv.gz")
 
     def put_events(self, events):
         with self.connect() as c:
@@ -170,6 +175,13 @@ class Store:
                 "INSERT INTO runs(id,created,status,spec,batch_id) VALUES(?,?,?,?,?)",
                 (run_id, now(), "queued", json.dumps(spec), batch_id),
             )
+            if spec.get("split") == "final_holdout":
+                cursor = c.execute(
+                    "UPDATE holdouts SET final_run=? WHERE dataset_id=? AND final_run IS NULL",
+                    (run_id, spec["dataset"]),
+                )
+                if cursor.rowcount != 1:
+                    raise ValueError("Final holdout already used or unavailable")
         return run_id
 
     def update_run(self, run_id, status, progress=0, message="", metrics=None):
@@ -265,6 +277,24 @@ class Store:
         if row is None:
             raise ValueError("Saved stock backtest batch not found")
         return json.loads(row["report"])
+
+    def latest_dataroma_batch(self):
+        with self.connect() as c:
+            row = c.execute("""
+                SELECT report FROM stock_batches WHERE json_extract(report, '$.study') = 'dataroma'
+                ORDER BY created DESC, id LIMIT 1
+                """).fetchone()
+        return json.loads(row["report"]) if row else None
+
+    def latest_dataroma_stock_batch(self, symbol):
+        with self.connect() as c:
+            row = c.execute("""
+                SELECT report FROM stock_batches
+                WHERE json_extract(report, '$.study') = 'dataroma_stock'
+                  AND json_extract(report, '$.symbols[0]') = ?
+                ORDER BY created DESC, id LIMIT 1
+                """, (symbol,)).fetchone()
+        return json.loads(row["report"]) if row else None
 
     def run(self, run_id):
         with self.connect() as c:

@@ -71,6 +71,7 @@ class Position:
     bars_held: int = 0
     peak: float = 0.0
     trough: float = float("inf")
+    trail_distance: float | None = None
 
 
 @dataclass

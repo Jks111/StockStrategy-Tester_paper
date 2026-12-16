@@ -28,7 +28,7 @@ def annual_breakdown(equity, trades, capital):
         previous = point["equity"]
     result = []
     for year, row in years.items():
-        subset = [t for t in trades if t["exit_time"][:4] == year]
+        subset = [t for t in trades if t.get("exit_trade_date", t["exit_time"])[:4] == year]
         result.append(
             {
                 "year": year,

@@ -16,7 +16,7 @@ quantlab = "quantlab.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-quantlab = ["ui/*.html", "ui/*.css", "ui/*.js", "strategies/*.npz"]
+quantlab = ["ui/*.html", "ui/*.css", "ui/*.js", "strategies/*.npz", "data/ecb_usd_per_eur.csv"]
 
 [tool.ruff]
 line-length = 100
