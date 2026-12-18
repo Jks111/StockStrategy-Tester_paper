@@ -24,15 +24,15 @@ class WorkerReturnsTests(unittest.TestCase):
             (cid, account, "buy_hold", "XYZ", day, side, "filled", str(qty), str(price), 0, "Test"),
         )
 
-    def event(self, stamp, kind, **context):
+    def event(self, stamp, kind, symbol="XYZ", **context):
         self.db.execute(
             "INSERT INTO worker_journal(time,kind,strategy,symbol,message,context) VALUES (?,?,?,?,?,?)",
-            (stamp, kind, "buy_hold", "XYZ", "Test", json.dumps(context)),
+            (stamp, kind, "buy_hold", symbol, "Test", json.dumps(context)),
         )
 
-    def bid(self, day, price, account="paper"):
+    def bid(self, day, price, account="paper", symbol="XYZ"):
         # A broker-validated quote can be slightly ahead of the machine's clock.
-        self.event(day + "T20:59:00+00:00", "decision", account=account,
+        self.event(day + "T20:59:00+00:00", "decision", symbol, account=account,
                    quote={"bp": price, "ap": price + .01, "t": day + "T20:59:03Z"},
                    evidence={"quote_age_seconds": 0.3})
 
@@ -51,12 +51,40 @@ class WorkerReturnsTests(unittest.TestCase):
         self.assertEqual(version["closing_dates"], ["2026-12-15"])
         self.assertEqual((version["realized"], version["open_change"]), (25, -22))
         self.assertAlmostEqual(version["net"], 2.98)
+        self.assertEqual([p["worker"] for p in version["history"]], [0, -1.02, 2.98, 2.98])
         week = report["week"]
         self.assertEqual(week["end"], "2026-12-16")
         self.assertEqual([row["net"] for row in week["days"]], [-1.02, 4, 0])
         self.assertEqual(week["net"], version["net"])
         rows, _ = performance(self.db, "paper", ["buy_hold"], ["XYZ"])
         self.assertEqual(rows[0]["unrealized"], 38)
+
+    def test_spy_holds_fixed_fractional_shares_even_when_viewing_an_older_week(self):
+        self.bid("2026-12-10", 590, symbol="SPY")
+        self.bid("2026-12-11", 600, symbol="SPY")
+        self.bid("2026-12-12", 200, "other", "SPY")
+        self.bid("2026-12-14", 594, symbol="SPY")
+        self.bid("2026-12-15", 603, symbol="SPY")
+        self.bid("2026-12-16", 800, "other", "SPY")
+        self.bid("2026-12-17", 900, symbol="SPY")
+        v = periods(self.db, "paper", "2026-12-08", "2026-12-16")["version"]
+        history = v["history"]
+        self.assertEqual([p["day"] for p in history], [None, "2026-12-14", "2026-12-15", "2026-12-16"])
+        self.assertEqual([p["spy"] for p in history], [0, -100, 50, 50])
+        self.assertEqual(history[0]["spy_price"], 600)
+        self.assertEqual(history[0]["spy_asof"], "2026-12-11")
+        self.assertEqual(history[-1]["spy_asof"], "2026-12-15")
+        self.assertEqual(history[-1]["worker"], v["net"])
+
+    def test_missing_prices_leave_gaps_and_do_not_shift_the_baseline(self):
+        self.order("new", "2026-12-14", "buy", 1, 100)
+        self.bid("2026-12-14", 600, symbol="SPY")
+        self.bid("2026-12-15", 603, symbol="SPY")
+        self.bid("2026-12-15", 104)
+        v = periods(self.db, "paper", "2026-12-15", "2026-12-15")["version"]
+        self.assertEqual([p["spy"] for p in v["history"]], [None, None, None])
+        self.assertEqual([p["worker"] for p in v["history"]], [0, None, 3.99])
+        self.assertEqual(v["history"][-1]["worker"], v["net"])
 
     def test_repeated_fill_observations_and_helsinki_week_boundary(self):
         self.order("partial", "2026-12-13", "buy", 2, 105)

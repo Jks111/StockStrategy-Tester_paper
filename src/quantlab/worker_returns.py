@@ -28,6 +28,24 @@ def _valuation(db, account, lots, day):
     return pnl, sorted(dates)
 
 
+def _comparison(db, account, boundaries, interval):
+    """Compare cumulative P/L with a fixed fractional SPY holding at the same cutoffs."""
+    history = []
+    for i, boundary in enumerate(boundaries):
+        mark, stamp = recorded_mark(db, account, "SPY", day_bounds(boundary)[0])
+        price = D(str(mark["bp"])) if mark else None
+        if i == 0:
+            baseline = price
+        history.append({
+            "day": boundaries[i - 1] if i else None,  # Opening point precedes day one's result.
+            "worker": interval(boundaries[0], boundary)["net"],
+            "spy": float(CAPITAL_USD * (price / baseline - 1)) if price and baseline else None,
+            "spy_price": float(price) if price else None,
+            "spy_asof": local_day(stamp) if stamp else None,
+        })
+    return history
+
+
 def periods(db, account, day, today):
     """Replay once, including earlier lots to preserve the cost of partial exits."""
     selected, current = date.fromisoformat(day), date.fromisoformat(today)
@@ -36,18 +54,18 @@ def periods(db, account, day, today):
     monday = selected - timedelta(days=selected.weekday())
     week_end = min(monday + timedelta(days=6), current)
     days = [(monday + timedelta(days=i)).isoformat() for i in range((week_end - monday).days + 1)]
-    tomorrow = (current + timedelta(days=1)).isoformat()
     after_week = (week_end + timedelta(days=1)).isoformat()
-    boundaries = {*days, after_week, tomorrow}
-    if today >= PAPER_VERSION_START:
-        boundaries.add(PAPER_VERSION_START)
+    start = date.fromisoformat(PAPER_VERSION_START)
+    version_bounds = [(start + timedelta(days=i)).isoformat()
+                      for i in range((current - start).days + 2)] if current >= start else []
 
     fills = deque(sorted(confirmed_fills(db, account), key=sort_fill))
     lots = defaultdict(deque)
     counts = Counter()
-    fees = defaultdict(lambda: defaultdict(D))
     snapshots = {}
-    for boundary in sorted(boundaries):
+    for boundary in sorted({*days, after_week, *version_bounds}):
+        # Cutoffs are whole Helsinki days, so each day's fees can be allocated once.
+        fees = defaultdict(lambda: defaultdict(D))
         while fills and fills[0]["day"] < boundary:
             fill = fills.popleft()
             strategy, symbol = fill["strategy"], fill["symbol"]
@@ -62,7 +80,7 @@ def periods(db, account, day, today):
                 counts["realized"] += profit
                 counts["unmatched"] += bool(unmatched)
                 fees[fill["day"], "sec"][strategy] += fill["value"] * SEC_RATE
-        counts["fees"] = sum(allocate_fees(fees).values(), D(0))
+        counts["fees"] += sum(allocate_fees(fees).values(), D(0))
         value, dates = _valuation(db, account, lots, boundary)
         snapshots[boundary] = counts.copy(), value, dates
 
@@ -84,9 +102,14 @@ def periods(db, account, day, today):
             "opening_dates": first, "closing_dates": last,
         }
 
+    version = None
+    if version_bounds:
+        version = {
+            **interval(PAPER_VERSION_START, version_bounds[-1]), "capital": CAPITAL_USD, "end": today,
+            "history": _comparison(db, account, version_bounds, interval),
+        }
     return {
-        "version": {**interval(PAPER_VERSION_START, tomorrow), "capital": CAPITAL_USD, "end": today}
-        if today >= PAPER_VERSION_START else None,
+        "version": version,
         "week": {**interval(days[0], after_week), "end": days[-1],
                  "days": [interval(a, b) for a, b in zip(days, days[1:] + [after_week])]},
     }

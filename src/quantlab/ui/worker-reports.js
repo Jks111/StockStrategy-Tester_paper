@@ -115,7 +115,116 @@ const workerReports = (() => {
       'Most frequent decision · ' + esc(common[0]) + ' (' + count(common[1], 'check') + ')' : 'No stock decisions recorded.'}</p>`;
   }
 
+  let chartObserver, selectedDay;
+  function comparison(version) {
+    chartObserver?.disconnect();
+    const history = version?.history;
+    const panel = $('#wr-comparison');
+    panel.hidden = !history?.length;
+    if (panel.hidden) return;
+
+    const plot = $('#wr-plot'), svg = plot.querySelector('svg');
+    const first = history[0], last = history.length - 1;
+    const keys = ['spy', 'worker'];
+    const values = history.flatMap(p => [p.worker, p.spy]).filter(Number.isFinite);
+    const low = Math.min(0, ...values), high = Math.max(0, ...values);
+    const target = Math.max(0.01, (high - low) / 4);
+    const unit = 10 ** Math.floor(Math.log10(target));
+    const step = [1, 2, 5, 10].find(n => n * unit >= target) * unit;
+    const bottom = low === high ? -1 : Math.floor(low / step);
+    const top = low === high ? 1 : Math.ceil(high / step);
+    const tick = n => n.toLocaleString('en-US', {style:'currency', currency:'USD',
+      minimumFractionDigits:0, maximumFractionDigits:2});
+    const left = Math.max(tick(bottom * step).length, tick(top * step).length) * 8 + 14;
+    const y = n => 18 + (top - n / step) * 190 / (top - bottom);
+    let spacing;
+    const x = i => left + spacing * i;
+    plot.setAttribute('aria-valuemax', last);
+
+    function inspect(index) {
+      const point = history[index];
+      const label = point.day ? dateLabel(point.day) : 'Start · ' + dateLabel(version.start);
+      const gap = point.worker == null || point.spy == null ? null : point.worker - point.spy;
+      const series = (name, key) => {
+        const n = point[key];
+        const percent = n == null ? '' : signed(100 * n / version.capital, true);
+        return `<div><span class="wr-${key}">${name}</span> <strong>${signed(n)}</strong> ${percent}</div>`;
+      };
+      $('#wr-chart-date').textContent = label;
+      const legend = $('#wr-legend');
+      legend.innerHTML = series('Worker', 'worker') + series('SPY', 'spy') +
+        `<div>Worker minus SPY <strong>${signed(gap)}</strong></div>`;
+      $('#wr-basis').textContent = first.spy == null
+        ? 'SPY comparison unavailable. No opening SPY bid was recorded before the update.'
+        : `SPY starts with ${cash(version.capital)} at ${cash(first.spy_price)} per share (${dateLabel(first.spy_asof)}). ` +
+          (index && point.spy_price != null ? `Selected bid ${cash(point.spy_price)} (${dateLabel(point.spy_asof)}). ` : '') +
+          'Last saved bids carry forward. SPY excludes dividends and fees. Worker includes estimated fees.';
+      plot.setAttribute('aria-valuenow', index);
+      plot.setAttribute('aria-valuetext', label + '. ' + [...legend.children].map(c => c.textContent).join('. '));
+      svg.querySelector('g').innerHTML = `<path stroke="#92949b" stroke-dasharray="3 4" d="M${x(index)} 12 V214"/>` +
+        keys.map(k => point[k] == null ? '' :
+          `<circle class="wr-${k}" cx="${x(index)}" cy="${y(point[k])}" r="5" stroke="var(--surface)" stroke-width="2"/>`).join('');
+    }
+
+    function draw() {
+      const width = plot.clientWidth;
+      if (width <= left + 12) return;
+      spacing = (width - left - 12) / last;
+      let html = '';
+      for (let i = bottom; i <= top; i++) {
+        const py = y(i * step);
+        html += `<text x="${left - 10}" y="${py + 4}" text-anchor="end">${tick(i * step)}</text>
+          <path stroke="${i === 0 ? '#757780' : 'var(--line)'}" d="M${left} ${py} H${width - 12}"/>`;
+      }
+      // Round dates to actual points without crowding two adjacent labels on phones.
+      const stride = Math.ceil(88 / spacing);
+      const ticks = Math.max(1, Math.floor(last / stride));
+      for (let i = 0; i <= ticks; i++) {
+        const index = Math.round(i * last / ticks);
+        const anchor = i === ticks ? 'end' : i ? 'middle' : 'start';
+        const label = index ? dateLabel(history[index].day).slice(0, -5) : 'Start';
+        html += `<text x="${x(index)}" y="238" text-anchor="${anchor}">${label}</text>`;
+      }
+      for (const key of keys) {
+        let path = '', dots = '';
+        history.forEach((point, i) => {
+          if (point[key] == null) return;
+          const move = history[i - 1]?.[key] == null;
+          path += `${move ? 'M' : 'L'}${x(i)} ${y(point[key])}`;
+          if (last <= 35 || move || history[i + 1]?.[key] == null)
+            dots += `<circle class="wr-${key}" cx="${x(i)}" cy="${y(point[key])}" r="3"/>`;
+        });
+        html += `<path class="wr-${key}" d="${path}"/>${dots}`;
+      }
+      svg.innerHTML = html + '<g></g>';
+      const index = history.findIndex(p => p.day === selectedDay);
+      inspect(index < 0 ? last : index);
+    }
+
+    function select(i) {
+      const index = Math.max(0, Math.min(last, i));
+      if (!spacing || plot.getAttribute('aria-valuenow') === String(index)) return;
+      selectedDay = index === last ? undefined : history[index].day;
+      inspect(index);
+    }
+    plot.onpointermove = plot.onpointerdown = event => {
+      const px = event.clientX - plot.getBoundingClientRect().left;
+      select(Math.round((px - left) / spacing));
+    };
+    plot.onpointerleave = event => { if (event.pointerType === 'mouse') select(last); };
+    plot.onkeydown = event => {
+      const i = Number(plot.getAttribute('aria-valuenow'));
+      const next = {ArrowLeft:i-1, ArrowDown:i-1, ArrowRight:i+1, ArrowUp:i+1, Home:0, End:last}[event.key];
+      if (next == null) return;
+      event.preventDefault();
+      select(next);
+    };
+    chartObserver = new ResizeObserver(draw);
+    chartObserver.observe(plot);
+  }
+
   function periods(data, day) {
+    comparison(data?.version);
     const version = $('#wr-version'), week = $('#wr-week');
     if (!data) {
       $('#wr-week-range').textContent = '';
@@ -128,7 +237,8 @@ const workerReports = (() => {
         ${breakdown(v, 'Total gain / loss')}
         <p class="wr-note">${v.net != null ? signed(100 * v.net / v.capital, true) + ' of the capital limit · ' : ''}${quoteNote(v)}</p>
         <p class="wr-note">${v.open_change == null ? '' :
-          `Open P/L moved from ${signed(v.opening_pnl)} to ${signed(v.closing_pnl)}. `}For positions already held, the total counts only the change from the last recorded bid before the update.</p>`;
+          `Open P/L moved from ${signed(v.opening_pnl)} to ${signed(v.closing_pnl)}. `}For positions already held, the total counts only the change from the last recorded bid before the update.</p>
+        ${v.history ? '' : '<p class="wr-note">Restart QuantLab to load the SPY comparison.</p>'}`;
     } else version.textContent = 'The selected account has no current version period yet.';
     $('#wr-week-range').textContent = dateLabel(w.start) + ' – ' + dateLabel(w.end) + ' · Helsinki';
     const scale = Math.max(...w.days.map(d => Math.abs(d.net || 0)), 0.01);

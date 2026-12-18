@@ -220,6 +220,15 @@
 <section class="wr-panel wr-version" aria-labelledby="wr-version-title">
  <h2 id="wr-version-title">Since the strategy update</h2>
  <div id="wr-version">Calculating results…</div>
+ <div id="wr-comparison" hidden>
+  <div class="wr-chart-heading"><h3>Worker vs. holding SPY</h3><strong id="wr-chart-date"></strong></div>
+  <div id="wr-legend"></div>
+  <div id="wr-plot" role="slider" tabindex="0" aria-label="Cumulative gain or loss by date" aria-valuemin="0" aria-describedby="wr-chart-help">
+   <svg aria-hidden="true"></svg>
+  </div>
+  <p class="wr-note" id="wr-chart-help">Hover, tap or use the arrow keys to inspect a day. Press End for the latest result.</p>
+  <p class="wr-note" id="wr-basis"></p>
+ </div>
 </section>
 <section class="worker-daily wr-panel" aria-labelledby="worker-daily-title">
  <div class="section-title"><h2 id="worker-daily-title">Daily report</h2><button type="button" id="worker-daily-save">Refresh reports</button></div>

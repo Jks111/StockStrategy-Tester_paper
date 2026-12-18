@@ -20,6 +20,14 @@ weekly baskets and the revised $10,000 ceiling. The percentage uses that ceiling
 Selecting an older report date keeps this total anchored to the current version.
 Update `PAPER_VERSION_START` in `capital.py` when intentionally beginning a new period.
 
+**Worker vs. holding SPY** plots cumulative gains and losses at each Helsinki day
+end and the latest available result for today. Hover, tap or use the arrow keys to
+compare a date. The Worker line includes estimated fees. The benchmark holds a fixed
+fractional share count equal to $10,000 divided by the last recorded SPY bid before
+the update. It tracks price changes only, excluding fees and dividends. Bids can
+carry forward across days without new quotes. Check the displayed dates, especially
+the opening bid. Without a starting bid the SPY comparison stays unavailable.
+
 **Daily report** shows purchases, sales and reasons by stock. Its expandable sections
 retain individual fills and the saved decision history. **Weekly report** covers the
 selected Monday through Sunday, ending today for a week in progress. Select a day to
