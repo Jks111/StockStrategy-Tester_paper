@@ -342,6 +342,9 @@ class PaperBasket:
                        worker_journal(json_extract(context,'$.order_id')) WHERE kind='intent'""")
             db.execute("""CREATE INDEX IF NOT EXISTS journal_decision_symbol ON
                        worker_journal(symbol,id) WHERE kind='decision'""")
+            db.execute("""CREATE INDEX IF NOT EXISTS journal_bid_history ON
+                       worker_journal(symbol,time) WHERE kind='decision'
+                       AND json_extract(context,'$.quote.bp')>0""")
             db.execute("""CREATE INDEX IF NOT EXISTS journal_broker_order ON
                        worker_journal(json_extract(context,'$.order_id'),id) WHERE kind='broker'""")
             db.execute("""CREATE INDEX IF NOT EXISTS journal_order_issues ON
@@ -522,26 +525,28 @@ class PaperBasket:
             ))
             symbols = tuple(dict.fromkeys((*self.tracked_symbols, *ledger_symbols)))
             results, sell_profits = performance(db, account, visible, symbols)
+            # Unary + removes TEXT affinity so SQLite can use the order-id
+            # expression indexes for these correlated journal lookups.
             orders = [
                 dict(r)
                 for r in db.execute(
                     """
                     SELECT o.cid,o.strategy,o.symbol,o.day,o.side,o.status,o.qty,o.avg,o.reason,
                       (SELECT j.message FROM worker_journal j
-                       WHERE json_extract(j.context,'$.order_id')=o.cid
+                       WHERE json_extract(j.context,'$.order_id')=+o.cid
                          AND j.kind IN ('order_rejected','order_unconfirmed')
                          AND ((o.status='intent' AND j.kind='order_unconfirmed')
                               OR (o.status='rejected' AND j.kind='order_rejected'))
                        ORDER BY j.id DESC LIMIT 1) AS issue,
                       (SELECT json_extract(j.context,'$.evidence') FROM worker_journal j
-                       WHERE j.kind='intent' AND json_extract(j.context,'$.order_id')=o.cid
+                       WHERE j.kind='intent' AND json_extract(j.context,'$.order_id')=+o.cid
                        LIMIT 1) AS evidence,
                       (SELECT json_extract(j.context,'$.executed_at') FROM worker_journal j
-                       WHERE j.kind='broker' AND json_extract(j.context,'$.order_id')=o.cid
+                       WHERE j.kind='broker' AND json_extract(j.context,'$.order_id')=+o.cid
                          AND json_extract(j.context,'$.executed_at') IS NOT NULL
                        ORDER BY j.id DESC LIMIT 1) AS executed_at,
                       (SELECT j.time FROM worker_journal j
-                       WHERE j.kind='broker' AND json_extract(j.context,'$.order_id')=o.cid
+                       WHERE j.kind='broker' AND json_extract(j.context,'$.order_id')=+o.cid
                          AND CAST(json_extract(j.context,'$.filled_qty') AS REAL)>0
                        ORDER BY j.id DESC LIMIT 1) AS observed_at
                     FROM paper_basket_orders o WHERE o.account=? ORDER BY o.rowid DESC LIMIT 20

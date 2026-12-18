@@ -1457,13 +1457,16 @@ const dailyArchive = $('#worker-daily-archive');
 const dailyMoney = amount => amount == null ? '—' : usd.format(amount);
 const helsinkiToday = () => new Date().toLocaleDateString('sv-SE', {timeZone: 'Europe/Helsinki'});
 
-function dailyRows(id, rows, columns, select) {
+function dailyRows(id, rows, columns, select, profit = -1) {
   $('#' + id).innerHTML = rows.map(row => '<tr>' +
-    select(row).map(value => `<td>${esc(value)}</td>`).join('') + '</tr>').join('') ||
+    select(row).map((value, i) => {
+      const tone = i === profit && row.realized ? (row.realized > 0 ? 'up' : 'down') : '';
+      return `<td class="${tone}">${esc(value)}</td>`;
+    }).join('') + '</tr>').join('') ||
     `<tr><td colspan="${columns}">No entries for this date.</td></tr>`;
 }
 
-function renderDailyReport({report, today, saved}) {
+function renderDailyReport({report, today, saved}, week) {
   const day = report?.day || dailyDate.value;
   dailyArchive.replaceChildren(new Option('Choose a saved date', ''),
     ...saved.map(row => new Option(row.day, row.day)));
@@ -1472,25 +1475,19 @@ function renderDailyReport({report, today, saved}) {
   $('#worker-daily-content').hidden = !report;
   if (!report) return;
   const summary = report.summary;
-  const cards = [
-    ['Realized P/L after est. fees', dailyMoney(summary.net)],
-    ['Buy fills', summary.buys], ['Sell fills', summary.sells],
-    ['Signals recorded', summary.signals], ['Orders submitted', summary.submitted],
-    ['Open positions', summary.positions],
-  ];
-  $('#worker-daily-summary').innerHTML = cards.map(([label, amount], index) =>
-    `<div><span>${esc(label)}</span><strong class="${index === 0 && summary.net ? summary.net > 0 ? 'up' : 'down' : ''}">${esc(amount)}</strong></div>`).join('');
+  if (typeof workerReports !== 'undefined') workerReports.daily(report, week);
+  else $('#worker-daily-summary').textContent = 'Realized after estimated fees · ' + dailyMoney(summary.net);
   const activity = report.summary.checks || summary.buys || summary.sells || summary.signals || summary.submitted;
   const incomplete = summary.net == null ? ' · P/L unavailable because a sell has incomplete cost history' : '';
   $('#worker-daily-status').textContent =
     `${day === today ? 'Today' : day} · Saved ${workerTime(report.generated_at)} Helsinki · ${activity ? `${summary.checks} stock decisions` : 'No recorded activity'}${incomplete}`;
   dailyRows('worker-daily-strategies', report.strategies, 7, row => [row.name, row.signals, row.submitted,
-    row.buys, row.sells, dailyMoney(row.realized), dailyMoney(row.fees)]);
+    row.buys, row.sells, dailyMoney(row.realized), dailyMoney(row.fees)], 5);
   dailyRows('worker-daily-fills', report.fills, 9, row => [
     row.time ? workerTime(row.time) + (row.source === 'broker observation' ? ' · observed' : '') : 'Time unavailable',
     row.symbol, strategyName(row.strategy), row.side.toUpperCase(), row.quantity, dailyMoney(row.price),
     dailyMoney(row.value), dailyMoney(row.realized), row.reason,
-  ]);
+  ], 7);
   dailyRows('worker-daily-holdings', report.holdings, 4,
     row => [row.symbol, strategyName(row.strategy), row.quantity, dailyMoney(row.cost)]);
   dailyRows('worker-daily-decisions', report.decisions, 2, row => row);
@@ -1510,11 +1507,19 @@ async function loadDailyReport(force = false) {
   const button = $('#worker-daily-save');
   const status = $('#worker-daily-status');
   button.disabled = true;
+  const returns = api(`paper-basket/returns?day=${encodeURIComponent(day)}`).catch(() => null).then(periods => {
+    if (request === dailyRequest) {
+      if (typeof workerReports !== 'undefined') workerReports.periods(periods, day);
+      else $('#wr-version').textContent = $('#wr-week').textContent = 'Restart QuantLab to load the updated Worker reports.';
+    }
+    return periods;
+  });
   try {
     const path = 'paper-basket/daily-report';
     let response = !force && await api(`${path}?day=${encodeURIComponent(day)}`);
     if (!response?.report) response = await api(path, {day});
-    if (request === dailyRequest) renderDailyReport(response);
+    const periods = await returns;
+    if (request === dailyRequest) renderDailyReport(response, periods?.week);
   } catch (error) {
     if (request === dailyRequest) status.textContent = `Report unavailable · ${error.message}`;
   } finally { if (request === dailyRequest) button.disabled = false; }
@@ -1531,6 +1536,14 @@ dailyArchive.onchange = () => {
   }
 };
 $('#worker-daily-save').onclick = () => loadDailyReport(true);
+$('#wr-week').onclick = event => {
+  const day = event.target.closest('button[data-day]')?.dataset.day;
+  if (!day) return;
+  dailyDate.value = day;
+  dailyDate.onchange();
+  dailyDate.focus({preventScroll:true});
+  $('#worker-daily-title').scrollIntoView({block:'start'});
+};
 
 const workerAlertStages = {
   signal: 'Signal', submitted: 'Order submitted', filled: 'Order filled', partial_fill: 'Partial fill',
@@ -1780,9 +1793,12 @@ for (const id of ['worker-filter-stock', 'worker-filter-strategy', 'worker-filte
 }
 $('#worker-show-controls').onclick = () => $('#worker-session-controls').focus();
 function renderPerformance(rows) {
-  const tr = cells => '<tr>' + cells.map(v => '<td>' + esc(v) + '</td>').join('') + '</tr>';
+  const tr = (cells, profits = {}) => '<tr>' + cells.map((v, i) => {
+    const tone = profits[i] ? (profits[i] > 0 ? 'up' : 'down') : '';
+    return `<td class="${tone}">${esc(v)}</td>`;
+  }).join('') + '</tr>';
   $('#strategy-performance').innerHTML = rows.map(r => tr([strategyUsageLabel(r.strategy, r.name), num(r.realized), num(r.unrealized),
-    num(r.fees), num(r.net)])).join('');
+    num(r.fees), num(r.net)], {1:r.realized, 2:r.unrealized, 4:r.net})).join('');
   $('#strategy-holdings').innerHTML = rows.flatMap(r => r.holdings.map(h => {
     const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(h.opened)) / 60000));
     const held = h.opened ? Math.floor(minutes / 1440) + 'd ' + Math.floor(minutes / 60) % 24 +
@@ -1790,7 +1806,7 @@ function renderPerformance(rows) {
     const stamp = h.mark ? new Date(h.mark.t).toLocaleString('en-GB', {timeZone:'Europe/Helsinki'}) : 'No valid quote after entry';
     const stale = h.mark && Date.now() - Date.parse(h.mark.t) > 60000;
     return tr([strategyUsageLabel(r.strategy, r.name), h.symbol, h.qty, num(h.entry), num(h.mark?.bp), stamp + (stale ? ' · stale' : ''),
-      held, num(h.pnl)]);
+      held, num(h.pnl)], {7:h.pnl});
   })).join('') || '<tr><td colspan="8">No open worker holdings.</td></tr>';
 }
 function updateWorkerControls() {
@@ -1860,6 +1876,8 @@ async function refreshBasket() {
   workerOverview = b;
   renderRecovery(b);
   renderPerformance(b.performance || []);
+  if (typeof workerReports !== 'undefined') workerReports.holdings(b);
+  else $('#wr-stocks').textContent = 'Restart QuantLab to load the holdings summary.';
   if (b.running) $('#basket-reserve').value = b.reserve;
   updateWorkerControls();
   renderWorkerOverview(b);
@@ -1974,6 +1992,8 @@ $('#factor-run').onclick = async () => {
 async function refreshWorker(loadForm) {
   try { await refreshBasket(); } catch (error) {
     workerOverview = null;
+    $('#wr-stocks').textContent = 'Holdings unavailable. Retrying…';
+    $('#wr-open-total').replaceChildren();
     renderWorkerOverview(null);
     updateWorkerControls();
     $('#basket-status').textContent = 'Local dashboard could not read Worker status. Retrying…';

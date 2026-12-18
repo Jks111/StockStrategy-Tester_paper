@@ -114,6 +114,20 @@ class HttpTests(unittest.TestCase):
             with self.request(path) as response:
                 self.assertEqual(response.status, 200)
 
+    def test_worker_returns_are_read_only_and_link_the_selected_week(self):
+        with (
+            patch.object(self.server.basket, "broker", side_effect=AssertionError),
+            patch("quantlab.worker_returns.local_day", return_value="2026-12-18"),
+            self.request("/api/paper-basket/returns?day=2026-12-08") as response,
+        ):
+            data = json.load(response)
+        self.assertEqual(data["version"]["start"], "2026-12-14")
+        self.assertEqual(data["week"]["start"], "2026-12-07")
+        self.assertEqual(len(data["week"]["days"]), 7)
+        for path in ("/worker-reports.css", "/worker-reports.js"):
+            with self.request(path) as response:
+                self.assertEqual(response.status, 200)
+
     def test_disconnect_during_response(self):
         handler_type = self.server.RequestHandlerClass
         for error in (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):

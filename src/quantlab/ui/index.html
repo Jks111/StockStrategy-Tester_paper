@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QuantLab · local research</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/company-network.css"><link rel="stylesheet" href="/research-data.css"><script src="/company-network.js" defer></script><script src="/research-data.js" defer></script><script src="/dataroma.js" defer></script><link rel="stylesheet" href="/live-worker.css"><script src="/live-worker.js" defer></script><script src="/app.js" defer></script></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QuantLab · local research</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/company-network.css"><link rel="stylesheet" href="/research-data.css"><script src="/company-network.js" defer></script><script src="/research-data.js" defer></script><script src="/dataroma.js" defer></script><link rel="stylesheet" href="/live-worker.css"><script src="/live-worker.js" defer></script><link rel="stylesheet" href="/worker-reports.css"><script src="/worker-reports.js" defer></script><script src="/app.js" defer></script></head>
 <body>
 <header><a class="brand" href="#charts" aria-label="QuantLab charts">QuantLab<span>LOCAL RESEARCH</span></a><div class="mode"><span class="dot"></span>Simulation only<button id="quit-dashboard" hidden>Quit QuantLab</button></div></header>
 <dialog id="dashboard-closed"><h2>QuantLab is shutting down</h2><p>Monitoring has stopped. You can close this tab. To start again, run Start QuantLab.cmd.</p></dialog>
@@ -209,27 +209,28 @@
  <div id="worker-balance-status" role="status"></div>
 </section>
 <p id="basket-status" role="status">Loading Worker status…</p>
-<p id="monthly-basket-status" class="muted"></p>
-<div id="weekly-basket-status" class="muted"></div>
-<section id="recovery-panel" class="worker-daily" aria-labelledby="recovery-heading" hidden>
-  <div class="section-title"><h2 id="recovery-heading">Insider recovery</h2><strong id="recovery-stamp"></strong></div>
-  <p id="recovery-state" role="status"></p>
-  <div id="recovery-positions"></div>
-  <div class="recovery-scroll"><table><thead><tr><th>Stock</th><th>Filed</th><th>Purchase</th><th>vs SPY · 20 days</th><th>Weak metrics</th><th>Decision</th></tr></thead><tbody id="recovery-events"></tbody></table></div>
-  <h3>Parallel simulations</h3>
-  <p id="recovery-asof" class="muted"></p>
-  <div id="recovery-models"></div>
+<section class="wr-panel" aria-labelledby="wr-held-title">
+ <div class="section-title"><h2 id="wr-held-title">Current holdings</h2><div id="wr-open-total"></div></div>
+ <div id="wr-stocks">Loading recorded positions…</div>
+ <details><summary>Holdings by strategy and time held</summary>
+<div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Stock</th><th>Shares</th><th>Entry ($)</th><th>Bid ($)</th><th>Quote time · Helsinki</th><th>Held for (approx.)</th><th>Open P/L ($)</th></tr></thead><tbody id="strategy-holdings"></tbody></table></div>
+<p class="footnote">Holding time starts at the first observed fill. Fee estimate uses Alpaca’s Nov 17, 2026 direct retail equity schedule and allocates daily regulatory fees across strategies.</p>
+ </details>
 </section>
-<section class="worker-daily" aria-labelledby="worker-daily-title">
- <div class="section-title"><h2 id="worker-daily-title">Daily report</h2><button type="button" id="worker-daily-save">Refresh report</button></div>
+<section class="wr-panel wr-version" aria-labelledby="wr-version-title">
+ <h2 id="wr-version-title">Since the strategy update</h2>
+ <div id="wr-version">Calculating results…</div>
+</section>
+<section class="worker-daily wr-panel" aria-labelledby="worker-daily-title">
+ <div class="section-title"><h2 id="worker-daily-title">Daily report</h2><button type="button" id="worker-daily-save">Refresh reports</button></div>
  <div class="worker-filters">
   <label>Report date (Helsinki)<input id="worker-daily-day" type="date"></label>
   <label>Saved reports<select id="worker-daily-archive"><option value="">Choose a saved date</option></select></label>
  </div>
  <p id="worker-daily-status" class="muted" role="status"></p>
  <div id="worker-daily-content" hidden>
-  <div id="worker-daily-summary" class="worker-metrics"></div>
-  <p class="footnote">Realized P/L uses recorded fills and estimated fees for the selected Helsinki day. Open positions are listed separately at cost.</p>
+  <div id="worker-daily-summary"></div>
+  <div id="wr-day-trades"></div>
   <details>
    <summary>Strategy results and fills</summary>
    <div class="table-wrap worker-daily-table"><table><thead><tr><th>Strategy</th><th>Signals</th><th>Orders submitted</th><th>Buy fills</th><th>Sell fills</th><th>Realized P/L before fees</th><th>Est. fees</th></tr></thead><tbody id="worker-daily-strategies"></tbody></table></div>
@@ -246,6 +247,21 @@
    <a id="worker-daily-journal">Download full day journal</a>
   </details>
  </div>
+</section>
+<section class="wr-panel" aria-labelledby="wr-week-title">
+ <div class="section-title"><h2 id="wr-week-title">Weekly report</h2><span id="wr-week-range"></span></div>
+ <div id="wr-week">Loading the selected week…</div>
+</section>
+<p id="monthly-basket-status" class="muted"></p>
+<div id="weekly-basket-status" class="muted"></div>
+<section id="recovery-panel" class="worker-daily" aria-labelledby="recovery-heading" hidden>
+  <div class="section-title"><h2 id="recovery-heading">Insider recovery</h2><strong id="recovery-stamp"></strong></div>
+  <p id="recovery-state" role="status"></p>
+  <div id="recovery-positions"></div>
+  <div class="recovery-scroll"><table><thead><tr><th>Stock</th><th>Filed</th><th>Purchase</th><th>vs SPY · 20 days</th><th>Weak metrics</th><th>Decision</th></tr></thead><tbody id="recovery-events"></tbody></table></div>
+  <h3>Parallel simulations</h3>
+  <p id="recovery-asof" class="muted"></p>
+  <div id="recovery-models"></div>
 </section>
 <fieldset id="basket-research" tabindex="-1">
  <legend>Staged research entries</legend>
@@ -284,9 +300,6 @@
 <h2>Strategy performance</h2>
 <p class="footnote">All recorded worker fills for the current or last used paper account · USD. Net combines closed and open P/L less estimated fees on executed orders. Open shares use the last recorded IEX bid. Future exit fees and FX are excluded.</p>
 <div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Realized</th><th>Unrealized</th><th>Est. fees</th><th>Net P/L</th></tr></thead><tbody id="strategy-performance"></tbody></table></div>
-<h3>Open holdings</h3>
-<div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Stock</th><th>Shares</th><th>Entry ($)</th><th>Bid ($)</th><th>Quote time · Helsinki</th><th>Held for (approx.)</th><th>Open P/L ($)</th></tr></thead><tbody id="strategy-holdings"></tbody></table></div>
-<p class="footnote">Holding time starts at the first observed fill. Fee estimate uses Alpaca’s Nov 17, 2026 direct retail equity schedule and allocates daily regulatory fees across strategies.</p>
 <details><summary>Exit comparison · fixed $5 vs factor residual</summary>
 <p>Two simulated $10,000 portfolios share AAPL and AMZN opening entries of up to $4,900 each. A ticker becomes eligible again when both portfolios are flat. Each uses the same 3× ATR stop and 60-session limit.</p>
 <p class="footnote">Alpaca IEX five-minute bars · latest 80 completed sessions. At entry, fit the preceding 60 daily returns to SPY and the sector ETF (XLK or XLY). Sell on a cumulative residual above the historical daily 90th percentile. Signals execute at the next available bar open. Costs include modeled spread, slippage and estimated regulatory fees.</p>

@@ -8,6 +8,29 @@
 4. Check recent order statuses and fills in Worker and the Alpaca paper dashboard. Prices are observed periodically. Stops and session boundaries cannot guarantee a fill at the observed price. Ordinary Overnight, $5 Profit Target and Range Leaders manage existing positions only. If old holdings exceed the budget, buys wait until confirmed exits free room. Delayed exits can cause the weekly entry window to be missed.
 5. **Stop monitoring** stops future checks. It does not flatten positions or cancel previously submitted orders. After a server restart, review positions, set your desired reserve, and start again. If you sell on the Alpaca paper site, the worker waits for open orders to settle and checks confirmed sales against the change in shares. It records the broker fill price, assigning shared shares to the oldest open strategy entry first. A matched external sale blocks new entries in that ticker for the rest of its New York execution date. Remaining shares still follow their exit rules. An unexplained difference puts the affected ticker on hold and is retried. Preserve the SQLite database because it records strategy ownership.
 
+## Holdings and reports
+
+**Current holdings** groups the Worker's remaining shares by ticker across strategies.
+Open profit or loss compares the latest recorded IEX bid with the average cost of
+the remaining shares, before fees. Expand the table for each strategy and its fill time.
+The paper account funds panel can include cash or positions outside the Worker.
+
+**Since the strategy update** starts on December 14, 2026, the first day of the
+weekly baskets and the revised $10,000 ceiling. The percentage uses that ceiling.
+Selecting an older report date keeps this total anchored to the current version.
+Update `PAPER_VERSION_START` in `capital.py` when intentionally beginning a new period.
+
+**Daily report** shows purchases, sales and reasons by stock. Its expandable sections
+retain individual fills and the saved decision history. **Weekly report** covers the
+selected Monday through Sunday, ending today for a week in progress. Select a day to
+open it. Both use Helsinki dates. Multiple partial fills can belong to one order.
+
+Each period adds realized profit after estimated fees to the change in open profit.
+This removes gains and losses already present before that period. Opening and ending
+values use the last valid bids recorded by the Worker at each cutoff. The report
+shows their dates because gaps can span several days. Missing required prices or costs
+leave the total unavailable. Refresh reports to update a saved day after a late fill.
+
 ## Live Worker
 
 Open **Live Worker** beside **Worker** to follow the current or most recent check.

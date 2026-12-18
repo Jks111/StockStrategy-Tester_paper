@@ -50,6 +50,7 @@ from .strategies import catalog
 from .worker_activity import activity
 from .worker_control import WorkerControl
 from .worker_daily import local_day, save_report, saved_report
+from .worker_returns import returns_report
 from .worker_staging import staged_entries
 from .worker_staging import update as update_staged_entries
 
@@ -301,6 +302,8 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
                     self.send({key: float(account[key]) for key in ("equity", "cash")})
                 elif path == "/api/paper-basket/daily-report":
                     self.send(saved_report(store, self.server.basket.account_id, q.get("day", [local_day()])[0]))
+                elif path == "/api/paper-basket/returns":
+                    self.send(returns_report(store, self.server.basket.account_id, q.get("day", [local_day()])[0]))
                 elif path == "/api/paper-basket/alerts":
                     cursor = q.get("after", [None])[0]
                     self.send({"alerts": self.server.basket.alerts(None if cursor is None else max(0, int(cursor)))})
@@ -430,7 +433,8 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
                     name = "index.html" if path == "/" else path.lstrip("/")
                     if name not in ("index.html", "app.js", "style.css", "company-network.js", "company-network.css",
                                     "research-data.js", "research-data.css", "dataroma.js",
-                                    "live-worker.js", "live-worker.css", "dashboard-session.js"):
+                                    "live-worker.js", "live-worker.css", "dashboard-session.js",
+                                    "worker-reports.css", "worker-reports.js"):
                         self.send({"error": "Not found"}, 404)
                         return
                     content = (UI / name).read_bytes()

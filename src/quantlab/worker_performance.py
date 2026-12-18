@@ -44,12 +44,42 @@ def consume_lots(queue, qty, price):
     return profit, qty
 
 
+def recorded_mark(db, account, symbol, before=None):
+    """Last Worker bid observed before a cutoff, validated when it was sampled."""
+    row = db.execute(
+        """SELECT json_extract(context,'$.quote'), time,
+                  json_extract(context,'$.evidence.quote_age_seconds')
+           FROM worker_journal
+           WHERE kind='decision' AND symbol=? AND time<?
+             AND json_extract(context,'$.quote.bp')>0
+             AND json_extract(context,'$.quote.ap')>=json_extract(context,'$.quote.bp')
+             AND json_extract(context,'$.quote.t') IS NOT NULL
+             AND COALESCE(json_extract(context,'$.account'),?)=?
+           ORDER BY time DESC,id DESC LIMIT 1""",
+        (symbol, before or "9999-12-31", account, account),
+    ).fetchone()
+    if not row:
+        return None, None
+    # Broker time can be seconds ahead of the local journal clock. Older rows
+    # lack a broker-based age, so retain the original local freshness check.
+    mark = json.loads(row[0])
+    try:
+        stamp = instant(str(mark["t"]))
+        valid = (-2 <= float(row[2]) <= 60 if row[2] is not None
+                 else 0 <= (instant(row[1]) - stamp).total_seconds() <= 60)
+    except (ValueError, TypeError, OverflowError):
+        return None, None
+    if not valid or (before and stamp >= instant(before)):
+        return None, None
+    return mark, stamp
+
+
 def performance(db, account, strategies, symbols):
     fills = db.execute(
         """
         SELECT o.*, (SELECT COALESCE(json_extract(j.context,'$.executed_at'),j.time)
             FROM worker_journal j WHERE j.kind='broker'
-            AND json_extract(j.context,'$.order_id')=o.cid
+            AND json_extract(j.context,'$.order_id')=+o.cid
             AND CAST(json_extract(j.context,'$.filled_qty') AS REAL)>0
             ORDER BY j.id LIMIT 1) AS observed
         FROM paper_basket_orders o WHERE account=? AND CAST(qty AS REAL)>0 ORDER BY o.rowid
@@ -76,24 +106,8 @@ def performance(db, account, strategies, symbols):
         sell_profits[row["cid"]] = profit
 
     fees = allocate_fees(groups)
-    marks = {}
-    for symbol in symbols:
-        row = db.execute(
-            """
-            SELECT json_extract(context,'$.quote'), time FROM worker_journal
-            WHERE kind='decision' AND symbol=?
-              AND json_extract(context,'$.quote.bp')>0
-              AND json_extract(context,'$.quote.ap')>=json_extract(context,'$.quote.bp')
-              AND json_extract(context,'$.quote.t') IS NOT NULL
-            ORDER BY id DESC LIMIT 1
-        """,
-            (symbol,),
-        ).fetchone()
-        if row:
-            mark = json.loads(row[0])
-            quote_time = instant(mark["t"])
-            if 0 <= (instant(row[1]) - quote_time).total_seconds() <= 60:
-                marks[symbol] = (mark, quote_time)
+    held = {symbol for (_, symbol), queue in lots.items() if queue}
+    marks = {ticker: recorded_mark(db, account, ticker) for ticker in held}
 
     result = []
     for s in strategies:
@@ -104,7 +118,7 @@ def performance(db, account, strategies, symbols):
             for qty, price, opened, day in lots[s, symbol]:
                 pnl = None
                 mark, quote_time = marks.get(symbol, (None, None))
-                if mark and (opened is None or quote_time >= instant(opened)):
+                if mark and (quote_time >= instant(opened) if opened else quote_time.date().isoformat() >= day):
                     pnl = qty * (D(str(mark["bp"])) - price)
                     unrealized += pnl
                 else:
