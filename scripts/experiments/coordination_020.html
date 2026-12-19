@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuantLab · Weekly entry and idle capital</title>
+<style>
+*{box-sizing:border-box}body{max-width:1380px;margin:0 auto;background:#f4f6f7;color:#142d40;font:15px/1.5 system-ui,sans-serif;padding:3vw}
+header{border-top:5px solid #006c69;padding-top:20px}small{color:#006c69;font-weight:750;letter-spacing:.1em}
+h1{font-size:clamp(25px,4vw,47px);letter-spacing:-.05em;line-height:1.13;margin:14px 0}
+p{max-width:940px;color:#425567}section{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0}
+label{display:grid;font-size:13px;font-weight:650;gap:5px}select{font:inherit;padding:9px;color:#123046;background:white;border:1px solid #b1c2cb;border-radius:6px}
+main{overflow:auto;background:white;border:1px solid #d5dfe6;border-radius:8px;max-height:68vh}
+table{width:100%;border-spacing:0;font:14px/1.4 system-ui;font-variant-numeric:tabular-nums;white-space:nowrap}
+td,th{text-align:right;border-bottom:1px solid #e6ebef;padding:10px 12px}
+th{background:#153449;color:white;position:sticky;top:0;font-size:12px}
+td:first-child,th:first-child{text-align:left;font-weight:600}
+tr:hover{background:#f0f7f7}.ref{background:#e2eeed;font-weight:bold}.pos{color:#006a54}.neg{color:#a03928}
+#caption{font-weight:650;color:#123d3b}summary{cursor:pointer;font-weight:600}details{margin-top:20px}
+</style></head>
+<body><header><small>QUANTLAB &nbsp; / &nbsp; SIMULATION 020</small><h1>Capital allocation and entry timing</h1>
+<p>January 2, 2025 – December 11, 2026 · $10,000 per account · Historical bid/ask quotes on weekly and Quiet purchases. All results include modeled costs. Exits use the earlier portfolio assumptions.</p></header>
+<section>
+<label>Compare with<select id="allocation"><option value="current">Current portfolio</option><option value="parent">019 selective + Quiet</option><option value="patient">019 patient + Quiet</option></select></label>
+<label>Period<select id="period"><option value="all">Both years</option><option>2025</option><option value="2026">2026 to Dec 11</option><option value="2025_Q1Q3">Jan–Sep 2025</option><option value="2026_Q1Q3">Jan–Sep 2026</option><option value="tail">Oct–Dec 11, 2026</option></select></label>
+<label>Scenario<select id="scenario"><option value="base">Standard costs</option><option value="double">Double costs</option><option value="slow">Five-second latency</option><option value="strict">Stricter fills</option><option value="offset">Poll ten seconds later</option><option value="sip_ask">Consolidated weekly signal</option><option value="iex">IEX entry signals</option><option value="caps">IEX + worker basket limits</option></select></label>
+<label>Order by<select id="sort"><option value="net">Net profit</option><option value="drawdown">Smallest drawdown</option><option value="utilization">Most capital used</option></select></label>
+</section>
+<p id="caption"></p>
+<main><table><thead><tr><th>Rule</th><th>Net profit</th><th>Change</th><th>Drawdown</th><th>Avg use</th><th>Change in use</th><th>Active days</th><th>Weekly buys</th><th>Quiet buys</th><th>Late buys</th></tr></thead><tbody id="results"></tbody></table></main>
+<p>Changes compare with the chosen reference in the selected scenario. Use is the average share of starting capital invested after morning trades. Drawdown uses daily closing equity. Late buys count new recovery signals from 09:46. Weekly buys exclude these.</p>
+<details><summary>Test design and limitations</summary>
+<p>Both 019 candidates reassign missing opening allocations and bid 0.15% below the prior minute close on Quiet. A–E change one aspect of the selective parent. F combines all five. The remaining comparisons remove each rule in turn.</p>
+<p>The IEX check changes Quiet entry bars and quotes to IEX. Checks for executable offers always use consolidated quotes. Historical depth cannot prove actual broker fills. Both years have been analyzed previously.</p></details>
+<script>
+const data=/*DATA*/[];
+const names={current:"Current portfolio",parent:"019 selective + Quiet",patient:"019 patient + Quiet",A:"A · Confidence weights",B:"B · Dynamic size",C:"C · Competition",D:"D · Late recovery",E:"E · Environment switch",F:"F · Combined",omit_A:"F without weights",omit_B:"F without sizing",omit_C:"F without competition",omit_D:"F without recovery",omit_E:"F without switching"};
+const el=id=>document.getElementById(id);
+const money=n=>n.toLocaleString("en-US",{style:"currency",currency:"USD"});
+function draw(){
+ const alloc=el("allocation").value, key=el("sort").value;
+ const subset=data.filter(r=>r.case===el("scenario").value&&r.period===el("period").value);
+ const ref=subset.find(r=>r.label===alloc);
+ const rows=subset.filter(r=>r!==ref);
+ rows.sort((a,b)=>key==="drawdown"?a[key]-b[key]:b[key]-a[key]);
+ el("caption").textContent=ref.days+" sessions · "+names[alloc]+" · Reference profit "+money(ref.net);
+ const body=el("results");body.replaceChildren();
+ for(const r of [ref,...rows]){
+  const delta=r.net-ref.net,use=r.utilization-ref.utilization;
+  const cells=[names[r.label],money(r.net),r===ref?"—":money(delta),money(r.drawdown),r.utilization.toFixed(2)+"%",r===ref?"—":use.toFixed(2)+" pp",r.active,r.w_filled,r.q_filled,r.late_fills];
+  const tr=body.insertRow();if(r===ref)tr.className="ref";
+  cells.forEach((v,j)=>{const td=tr.insertCell();td.textContent=v;if((j===2||j===5)&&r!==ref)td.className=(j===2?delta:use)>0?"pos":"neg"});
+ }
+}
+document.querySelectorAll("select").forEach(s=>s.addEventListener("change",draw));draw();
+</script></body></html>

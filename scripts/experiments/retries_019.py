@@ -139,13 +139,16 @@ class Portfolio(ex.Portfolio):
             return int(order.fill.second // 60), order.fill.price * (1 + self.bp) / book.reference
         return None
 
-    def primary(self):
-        plans = self.m.weeks[self.i]
-        sizes = (
+    def planned_sizes(self, plans):
+        return (
             recycled_amounts(plans, self.m.market18, self.i)
             if self.recycle
             else [t.amount for t in plans]
         )
+
+    def primary(self):
+        plans = self.m.weeks[self.i]
+        sizes = self.planned_sizes(plans)
         groups = defaultdict(list)
         for n, t in enumerate(plans):
             groups[t.ticker].append(n)

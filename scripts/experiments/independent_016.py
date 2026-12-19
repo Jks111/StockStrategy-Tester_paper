@@ -179,6 +179,9 @@ class Portfolio(ref.Replay):
     def candidate_fill(self, symbol, size, bars):
         return self.entry_fill(bars)
 
+    def candidate_limit(self):
+        return 750
+
     def allocate(self):
         if self.rule == "fixed" or self.i not in self.m.ranks:
             return
@@ -211,7 +214,7 @@ class Portfolio(ref.Replay):
             if len(chosen) == slots:
                 break
         for s, sec, sector_room in chosen:
-            size = min(750, budget / len(chosen), sector_room)
+            size = min(self.candidate_limit(), budget / len(chosen), sector_room)
             bars = self.m.minute.get((self.i, s), {})
             hit = self.candidate_fill(s, size, bars)
             submitted = False
