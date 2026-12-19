@@ -1683,7 +1683,7 @@ const entryTiming = {
   buy_hold: 'First eligible regular-session check · one entry',
 };
 const paperEntryTiming = strategy => strategy.startsWith('weekly_')
-  ? (workerOverview?.weekly?.entry_minutes === 15 ? 'First session · after 09:30 bar closes, before 09:45' : 'First session · 09:30–09:35') :
+  ? (workerOverview?.weekly?.entry_minutes === 15 ? 'First session · after 09:30 bar closes, before 09:45' : 'First session · after 09:30 bar closes, before 09:35') :
   entryTiming[strategy] || 'Completed five-minute bars · ends 30 min before close';
 
 function workerFilterOptions(id, choices, placeholder) {

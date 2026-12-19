@@ -51,7 +51,7 @@ from .worker_weekly import (
 )
 from .worker_weekly import NAMES as WEEKLY
 
-LIMIT_ENTRIES = (*WEEKLY, *INSIDERS)
+LIMIT_ENTRIES = {**dict.fromkeys(WEEKLY, ENTRY_MINUTES), **dict.fromkeys(INSIDERS, insider.ENTRY_MINUTES)}
 
 SYMBOLS = ("AAPL", "AMZN", "SPY")
 MONITORED_TRAILS = (*TRAILING_STRATEGIES, fast_dollar_exit.ID)
@@ -106,7 +106,7 @@ def submission_deadline(strategy, side, opening, closing, now, clock_start):
     cutoff = closing
     if side == "buy":
         if strategy in LIMIT_ENTRIES:
-            cutoff = min(closing, opening + timedelta(minutes=ENTRY_MINUTES))
+            cutoff = min(closing, opening + timedelta(minutes=LIMIT_ENTRIES[strategy]))
         elif strategy.startswith("overnight"):
             cutoff = closing - timedelta(seconds=30)
         elif strategy == "mean_reversion":
@@ -1168,7 +1168,7 @@ class PaperBasket:
             for order in pending_entries:
                 hours = schedule("XNYS", int(order["day"][:4])).get(order["day"])
                 if (order.get("broker_id") and order["status"] != "pending_cancel" and hours
-                        and local >= hours[0] + timedelta(minutes=ENTRY_MINUTES)):
+                        and local >= hours[0] + timedelta(minutes=LIMIT_ENTRIES[order["strategy"]])):
                     if not self.request_cancel(broker, order):
                         continue
                     self.journal("worker", "Requested cancellation of expired opening limit",
@@ -1376,8 +1376,8 @@ class PaperBasket:
         if not urgent:
             self.trace.step("data", "Loading quotes & bars")
         weekly_opens = {}
-        if not (urgent or sell_only) and 0 <= minutes < ENTRY_MINUTES:
-            candidates = {t for s, t in entry_pairs if s in LIMIT_ENTRIES and t not in blocked
+        if not (urgent or sell_only) and minutes >= 0:
+            candidates = {t for s, t in entry_pairs if minutes < LIMIT_ENTRIES.get(s, 0) and t not in blocked
                           and (s, t) not in buy_recorded and quantities[s, t] <= 0}
             if candidates:
                 try:
@@ -1390,7 +1390,7 @@ class PaperBasket:
             quotes = {}
         switch_deadline = None
         if (shared and not urgent and not sell_only and not pending and not open_orders
-                and not self.insiders.switch and 1 <= minutes < ENTRY_MINUTES
+                and not self.insiders.switch and 1 <= minutes < insider.ENTRY_MINUTES
                 and (len(occupied)>=3 or sum(strategy_used[s] for s in POOL)>insider.MAXIMUM-insider.MINIMUM)):
             # Only replace an existing Pullback. An unfilled/partial sale cannot fund the next session.
             victim=insider.weakest(self.insiders.plan.get("prices",{}),buys,quantities,day,blocked)
@@ -1517,7 +1517,7 @@ class PaperBasket:
                 if shared and strategy in POOL:
                     reserved = next((p for p in self.insiders.picks.values() if p.get("replaces")),None)
                     if self.insiders.switch or (reserved and reserved["ticker"] not in occupied
-                            and symbol!=reserved["ticker"] and minutes<ENTRY_MINUTES):
+                            and symbol!=reserved["ticker"] and minutes<insider.ENTRY_MINUTES):
                         report("Recovery replacement reserved until confirmed or expired", "blocked")
                         continue
                     if (strategy=="mean_reversion" and minutes<1 and
@@ -1615,7 +1615,7 @@ class PaperBasket:
                 elif strategy in INSIDERS:
                     pick=self.insiders.picks.get(key)
                     if not (shared and pick and self.insiders.plan.get("entry")==day
-                            and 1<=minutes<ENTRY_MINUTES):
+                            and 1<=minutes<insider.ENTRY_MINUTES):
                         report("Insider purchase requires a dated plan and 09:31–09:45 window","window")
                         continue
                     reference=weekly_opens.get(symbol)

@@ -68,7 +68,7 @@ The original three follow [experiment 002](QUANTLAB_EXPERIMENT_LOG.md). The adap
 
 ### Weekly entry rules from December 14, 2026
 
-- Only the first exchange session of the week is eligible. The window ends at 09:45 New York time, 15 minutes after the open. The first possible buy follows completion of the 09:30 one-minute IEX bar at 09:31. Missing opening bars are retried. A later bar or previous close cannot replace the opening price. Mean reversion keeps its five-minute window.
+- Only the first exchange session of the week is eligible. The window ends at 09:35 New York time, five minutes after the open. The first possible buy follows completion of the 09:30 one-minute IEX bar at 09:31. Missing opening bars are retried. A later bar or previous close cannot replace the opening price. Mean reversion keeps its five-minute window.
 - The fresh ask must be within 1% in either direction of that bar's raw opening price. A stock can return to the band before the cutoff. The reference is specific to IEX and may differ from the primary exchange's opening auction.
 - Weekly buys use separate [Alpaca fractional day limit orders](https://docs.alpaca.markets/us/docs/fractional-trading). The limit is 101% of the reference rounded down to a valid tick. The lower threshold filters submissions only. Partial fills and missing legs are possible. The running worker requests cancellation of outstanding weekly buys at its first check at or after the cutoff. A fill can race cancellation. If monitoring stops, submitted day orders can remain open at Alpaca.
 - Broker-confirmed sales, including partial fills, free room at the original cost of the shares sold. The unsold portion stays in the budget. A pending confirmed sale blocks its own ticker. A pending buy, unconfirmed submission, incomplete order list or unidentified order still blocks all new buys. Broker cash and the reserve also apply.
@@ -124,7 +124,7 @@ Reuse the same request ID to check or recover the order after restarting the com
 - A pending buy or an uncertain order pauses automatic purchases. The worker can still exit other tickers when broker and ledger quantities agree and no order is open for that ticker. If the open-order list reaches its limit or lacks ticker information, all submissions wait.
 - After Alpaca confirms a canceled, expired or rejected sell, an eligible exit can retry with a new client order ID. Partial fills count toward shares already sold, including after a restart. An uncertain submission keeps its original ID until reconciled.
 - Price-dependent decisions require valid bids and asks with a quote less than 60 seconds old. A bad quote skips that ticker. Scheduled weekly, month-end and tenth-session insider exits can proceed without quotes. Mean reversion checks the last 20 trading dates before entry and retries missing daily history during the opening window.
-- The worker checks deadlines again after saving the order intent. These include the five-minute mean reversion window, the 15-minute weekly and insider window, the final 30-second cutoff for overnight entries and the scheduled regular-session close, including early closes. Orders already sent may fill later.
+- The worker checks deadlines again after saving the order intent. These include the five-minute weekly and mean reversion windows, the 15-minute insider window, the final 30-second cutoff for overnight entries and the scheduled regular-session close, including early closes. Orders already sent may fill later.
 
 ## Command-line signal observation
 

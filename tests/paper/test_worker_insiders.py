@@ -116,6 +116,17 @@ class PaperTests(unittest.TestCase):
         self.restart().cycle(self.broker)
         self.assertEqual(len(self.orders), 1)
 
+    def test_insider_window_outlasts_weekly_cutoff(self):
+        self.clock = "2026-12-15T14:44:20+00:00"
+        self.worker.cycle(self.broker)
+        self.assertEqual([o["symbol"] for o in self.orders], ["XYZ"])
+        self.fill = dict(id="late", status="new", filled_qty="0", filled_avg_price=None)
+        self.worker.cycle(self.broker)
+        self.broker.cancel.assert_not_called()
+        self.clock = "2026-12-15T14:45:00+00:00"
+        self.worker.cycle(self.broker)
+        self.broker.cancel.assert_called_once_with("late")
+
     def test_slot_priority(self):
         self.save("2026-12-15", [pick("NNN", PULLBACK), pick("XYZ"), pick("AAA", PULLBACK)])
         self.worker.cycle(self.broker)

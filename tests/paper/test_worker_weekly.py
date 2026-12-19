@@ -140,11 +140,11 @@ class WeeklyPaperTest(unittest.TestCase):
         self.assertFalse(self.worker.view()["monthly_strategy"]["enabled"])
 
     def test_no_late_buys_and_research_only(self):
-        self.stamp = "2026-12-14T14:45:00+00:00"
+        self.stamp = "2026-12-14T14:35:00+00:00"
         self.worker.cycle(self.broker)
         self.assertFalse(self.orders)
         self.worker.research_only = True
-        self.stamp = "2026-12-14T14:38:01+00:00"
+        self.stamp = "2026-12-14T14:32:01+00:00"
         self.worker.cycle(self.broker)
         self.assertFalse(self.orders)
 
@@ -162,7 +162,7 @@ class WeeklyPaperTest(unittest.TestCase):
         self.worker.cycle(self.broker)
         self.assertFalse(self.orders)
         self.assertFalse(any(c.args[3] == "1Min" for c in self.broker.history.call_args_list))
-        self.stamp = START + "T14:38:00Z"
+        self.stamp = START + "T14:32:00Z"
         asks = {"A": 101.01, "J": 98.99, "S": 99, "B": 101}
         self.broker.quotes.side_effect = lambda symbols: {"quotes": {
             s: dict(t=self.stamp, bp=98, ap=asks.get(s, 100)) for s in symbols
@@ -174,12 +174,12 @@ class WeeklyPaperTest(unittest.TestCase):
         self.assertTrue(all(o["limit_price"] == "101.00" and o["type"] == "limit"
                             and o["time_in_force"] == "day" for o in self.orders))
         asks.clear()
-        self.stamp = START + "T14:44:20Z"
+        self.stamp = START + "T14:34:20Z"
         self.settle()
         self.assertEqual({o["symbol"] for o in self.orders}, {"A", "J"})
 
     def test_time_spent_writing_intent_cannot_extend_the_entry_window(self):
-        self.stamp = START + "T14:44:59Z"
+        self.stamp = START + "T14:34:59Z"
         journal = self.worker.journal
         with patch("quantlab.paper_basket.monotonic", return_value=100) as clock:
             def slow_write(kind, *args, **kwargs):
@@ -209,7 +209,7 @@ class WeeklyPaperTest(unittest.TestCase):
         self.assertFalse(self.orders)
 
     def test_partial_exit_releases_only_confirmed_room_and_keeps_same_symbol_blocked(self):
-        self.stamp = START + "T14:38:00Z"
+        self.stamp = START + "T14:32:00Z"
         self.positions["B"] = 88
         with self.store.connect() as db:
             for cid, side, status, qty in [("prior","buy","filled","100"), ("pending","sell","new","0")]:
@@ -244,10 +244,10 @@ class WeeklyPaperTest(unittest.TestCase):
         self.broker.get.side_effect = lambda path: (
             dict(id="order1", status="partially_filled", filled_qty="1", filled_avg_price="100")
             if path.startswith("/orders:") else self.get(path))
-        self.stamp = START + "T14:44:50Z"
+        self.stamp = START + "T14:34:50Z"
         self.worker.cycle(self.broker)
         self.broker.cancel.assert_not_called()
-        self.stamp = START + "T14:45:00Z"
+        self.stamp = START + "T14:35:00Z"
         self.worker.cycle(self.broker)
         self.broker.cancel.assert_called_once_with("order1")
         self.assertEqual(self.worker.account_summary["invested"], 100)

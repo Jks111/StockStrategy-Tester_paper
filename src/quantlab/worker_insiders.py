@@ -16,6 +16,7 @@ from .calendars import schedule, sessions
 from .domain import instant
 from .strategies.insiders import NAMES, POOL, PULLBACK, RECOVERY
 
+ENTRY_MINUTES = 15
 MAXIMUM = D("900")
 MINIMUM = D("150")
 SLOTS = {RECOVERY: D("450"), PULLBACK: D("300"), "mean_reversion": D("300")}

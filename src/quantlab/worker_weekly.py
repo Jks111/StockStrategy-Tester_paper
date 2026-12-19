@@ -25,7 +25,7 @@ from .strategies.weekly_peers import (
 ORIGINAL = {k: v for k, v in NAMES.items() if k != ADAPTIVE}
 
 START = "2026-12-14"
-ENTRY_MINUTES = 15
+ENTRY_MINUTES = 5
 MAX_OPEN_MOVE = Decimal("0.01")
 
 
