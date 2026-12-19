@@ -171,6 +171,12 @@ class Portfolio(ref.Replay):
 
     def shared(self):
         super().shared()
+        self.allocate()
+
+    def entry_fill(self, bars):
+        return ref.limit_fill(bars, 20, self.bp, earliest=19 if self.case == "later" else 16)
+
+    def allocate(self):
         if self.rule == "fixed" or self.i not in self.m.ranks:
             return
         # Post-hoc diagnostic only. Use this account's actual holdings before new orders.
@@ -204,7 +210,7 @@ class Portfolio(ref.Replay):
         for s, sec, sector_room in chosen:
             size = min(750, budget / len(chosen), sector_room)
             bars = self.m.minute.get((self.i, s), {})
-            hit = ref.limit_fill(bars, 20, self.bp, earliest=19 if self.case == "later" else 16)
+            hit = self.entry_fill(bars)
             submitted = False
             if hit is not None:
                 minute, ratio = hit

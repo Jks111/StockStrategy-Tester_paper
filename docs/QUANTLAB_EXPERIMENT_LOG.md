@@ -714,3 +714,40 @@ Enter at 09:46 New York after existing limits expire, from the last completed mi
 Recovery lost $28.52 versus A. The Quiet alternative was the only pooled gain, +$191.00, at 8.3% higher drawdown. It trailed by $65.03 in 2025, added $256.03 in 2026 but increased 2026 drawdown 14.8%. Its advantage came late in 2026 after the insider signal history ended. Matched SPY lost $288.10 versus +$200.07 for independent Quiet orders. The account difference stayed positive with three minutes of latency and without the best week, but went to −$82.66 when costs doubled. The other four variants all trailed fixed budgets overall. Post-test restriction to below $5,000 currently invested gave Gap −$336.73, Rebound −$268.12, Recovery −$124.89, Quiet −$138.20 and Blend −$15.62 versus A. Reject all for deployment. If continuing, freeze Quiet for prospective simulation using actual bid/ask observations and complete insider coverage.
 
 Reused frozen 014 baseline and 001 history, 009 sector snapshots, 006 and 011 ledgers and 003–004 weekly decisions. New Alpaca historical SIP tape for 282 sessions, 5,979 of 5,980 requested symbol dates, SHA-256 `9b875e8ec7c51e551d17ad71551fa3ee79436cac82b5b6ef42305d7b3a34a909`. One missing series (CTRA 2026-05-07) received no substitute. Reconciled all 36 account paths to costs and ending cash, including the follow-up test. The original 30 results repeated exactly. Local cycle 016 summary SHA-256 `5a0242d08d6fbd1ada0564fcee086581924b0f42a43ca98b22e7ee54980bc8d7`. Simulation only.
+
+## 017 · 2026-12-19 · Four changes to Quiet Continuation
+
+**Pre-score plan.** Reviewed the prior reports and archives, saved 014–016 manifests and ledgers, candidates and five rejections in 016. Read-only research.sqlite shows 3,694 completed and 1,406 failed trials, including 22 completed Quiet Pullback trials. The 016 Quiet result depended on the end of 2026. Can we improve both annual profits while containing risk? Use the same midweek picks, 09:46–09:50 ET limit window, 8 bp plus $0.01 per side, distinct sectors, $750 per order and $3,000 cap inside one $10,000 account. Freeze the following independent toggles before scoring all 16 subsets, plus fixed budgets. The all-four version is the primary proposal.
+
+- E · Exit. Extend a position by one session when its first close is above paid price and its return beats SPY from the same entry minute. No extension through the end of the weekly basket.
+- M · Market. Require prior SPY close above its 20-day mean and trailing ten-session volatility no greater than 1.25 times trailing 60-session volatility. Motivated by [momentum crash risk](https://www.nber.org/papers/w20439) and the existing 014 regime definition.
+- C · Coordination. Allow new buys only when remaining weekly holdings trail matched SPY through the previous close on a cost-weighted basis, or no weekly holdings remain. Do not sell weekly holdings to fund Quiet.
+- L · Limit. At the first in-band decision, bid 10 bp below the prior completed minute close, rounded down to cents and capped at 101% of the opening price. Require a later minute open plus modeled slippage to cross that bid and conservatively pay the limit. No chasing or rebates. [Limit order execution research](https://igier.unibocconi.eu/sites/default/files/media/attach/160502.pdf) motivates measuring missed fills along with savings.
+
+Replay 2025 and 2026 through Dec 11 as one cash ledger per path. All dates exploratory. Compare against both fixed and unchanged Quiet. Require annual net above both, utilization above fixed and closing drawdown within 10% of fixed in each year and pooled. Require at least 20 entry days each year, additional trades beating matched SPY overall, positive pooled excess over fixed with doubled costs and after removing the strongest incremental week. Select by 2025 net among 2025-only passes and carry into 2026, otherwise retain fixed. Also show three-minute latency, partial and missed weekly batches, Jan–Sep comparisons, late 2026, and the 016 under-$5,000 investment condition as sensitivity. No retuning or worker changes.
+
+**Verdict.** Keep fixed budgets. [Full study and sensitivities](research/QUIET_017.md) · [replay](../scripts/experiments/quiet_017.py). No variant beat both controls in both years in the prespecified model. The all-four primary proposal lost $54.68 versus fixed. E improved annual net versus fixed by $48.63 and $4.61 but increased annual drawdowns by 11.6% and 20.7%. The sole 2025 selection M failed forward by $197.58 in 2026. Reject all combinations for paper use.
+
+| Variant | 2025 | 2026 | Net | Max DD | Day use | Overnight | Quiet buys | Entry days | Quiet costs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| fixed | $1,078.98 | $3,085.30 | $4,164.28 | $1,339.81 | 56.19% | 45.81% | 0 | 0 | $0.00 |
+| quiet | $1,013.95 | $3,341.33 | $4,355.28 | $1,451.17 | 64.54% | 49.98% | 339 | 187 | $333.22 |
+| E | $1,127.60 | $3,089.91 | $4,217.52 | $1,494.70 | 65.21% | 50.89% | 320 | 184 | $313.45 |
+| M | $1,199.84 | $2,887.72 | $4,087.56 | $1,370.72 | 60.84% | 48.13% | 193 | 109 | $185.33 |
+| C | $957.62 | $3,221.67 | $4,179.29 | $1,383.84 | 60.10% | 47.76% | 152 | 81 | $155.80 |
+| L | $1,005.62 | $3,715.69 | $4,721.32 | $1,367.51 | 59.26% | 47.34% | 126 | 92 | $122.70 |
+| EM | $1,153.00 | $2,898.06 | $4,051.06 | $1,363.35 | 61.14% | 48.57% | 183 | 108 | $174.65 |
+| EC | $985.15 | $3,105.79 | $4,090.94 | $1,450.20 | 60.51% | 48.22% | 148 | 81 | $151.46 |
+| EL | $971.55 | $3,430.82 | $4,402.36 | $1,389.63 | 59.79% | 47.89% | 125 | 91 | $121.07 |
+| MC | $1,105.82 | $3,068.13 | $4,173.95 | $1,327.32 | 58.48% | 46.95% | 90 | 49 | $91.33 |
+| ML | $1,018.75 | $3,154.61 | $4,173.36 | $1,379.64 | 57.82% | 46.62% | 70 | 53 | $64.92 |
+| CL | $1,052.29 | $3,293.76 | $4,346.05 | $1,327.61 | 57.53% | 46.48% | 53 | 37 | $53.53 |
+| EMC | $1,047.18 | $3,014.05 | $4,061.24 | $1,319.90 | 58.66% | 47.16% | 88 | 49 | $88.80 |
+| EML | $976.47 | $2,974.04 | $3,950.50 | $1,397.35 | 58.02% | 46.82% | 70 | 53 | $64.70 |
+| ECL | $999.44 | $3,249.74 | $4,249.18 | $1,353.74 | 57.75% | 46.70% | 53 | 37 | $53.39 |
+| MCL | $1,062.28 | $3,110.89 | $4,173.17 | $1,346.71 | 56.94% | 46.18% | 30 | 21 | $29.80 |
+| EMCL | $1,022.83 | $3,086.77 | $4,109.59 | $1,346.71 | 57.01% | 46.25% | 30 | 21 | $29.76 |
+
+L gained $557.04 versus fixed and $366.04 versus Quiet but trailed fixed in 2025 by $73.35. Only 126 Quiet fills. After selection across the grid, its simultaneous lower bound was −$288. Post-score execution checks using lows instead of minute opens showed $27.68 and $573.40 annual gains, or $195.01 and $590.98 ignoring the first minute of fills. Doubling costs on the lows test gave −$131.39 and +$532.97. These were separate checks. Fill uncertainty dominates the 2025 verdict. Next freeze L for independent timestamped quote validation with realistic latency and fresh signals. No paper changes.
+
+Cycle 017 reuses pinned 016 candidates `29a3406b6217e5af2ee6d4ce34b5b947be9c6950c4427a5b7f3e21971aae8735`, SIP and IEX tapes and 014 baseline. Both unchanged controls reproduced across all periods. All 170 paths reconciled, including four added execution checks. The first 102 results repeated exactly. Local 017 summary SHA-256 `c3afc482bc6e07b157db112f889329dbd73894813750be30552079074f35465e`.
