@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QuantLab · Entry price study 018</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1450px;padding:3vw;background:#f6f7f6;color:#122635;font:15px/1.5 system-ui,sans-serif}
+header{border-top:5px solid #13594a;padding-top:20px}small{font-weight:700;letter-spacing:.11em;color:#13594a}
+h1{font-size:clamp(26px,4vw,48px);letter-spacing:-.05em;line-height:1.13;margin:12px 0}
+p{max-width:870px;margin:12px 0;color:#415362}
+section{display:flex;gap:14px;flex-wrap:wrap;margin:24px 0}
+label{display:grid;font-size:13px;font-weight:650;gap:6px}
+select{font:inherit;color:#132D39;border:1px solid #b5c3c4;background:white;border-radius:6px;padding:10px}
+#caption{font-weight:650;color:#123529}main{overflow:auto;max-height:62vh;border:1px solid #d5dddc;border-radius:8px;background:white}
+table{width:100%;border-spacing:0;font:14px/1.45 system-ui;font-variant-numeric:tabular-nums;white-space:nowrap}
+td,th{padding:10px 12px;text-align:right;border-bottom:1px solid #e6edeb}
+th{position:sticky;top:0;background:#163949;color:white;font-size:12px}
+td:first-child,th:first-child{text-align:left}td:first-child{font-weight:600}
+tr:hover{background:#eff5f4}.up{color:#00604f}.down{color:#a5362b}.ref{background:#e2eeed;font-weight:bold}
+tfoot{color:#526372}summary{cursor:pointer;font-weight:600}details{margin-top:20px}
+</style></head>
+<body><header><small>QUANTLAB &nbsp; / &nbsp; RESEARCH 018 &nbsp; / &nbsp; SIMULATION</small>
+<h1>What did the lower bids earn?</h1>
+<p>January 2, 2025 – December 11, 2026 · One $10,000 account per test. Net profit includes modeled costs. All variants use historical quotes for the tested buys and the prior model for exits.</p></header>
+<section>
+<label>Where the order rule changes<select id="group"><option value="W">Weekly baskets</option><option value="Q">Quiet Continuation</option><option value="J">Weekly and Quiet</option><option value="O">One weekly basket</option></select></label>
+<label>Period<select id="period"><option value="all">Both years</option><option>2025</option><option value="2026">2026 through Dec 11</option><option value="2025_Q1Q3">Jan–Sep 2025</option><option value="2026_Q1Q3">Jan–Sep 2026</option><option value="tail">Oct–Dec 11, 2026</option></select></label>
+<label>Costs<select id="cost"><option value="base">8 bp + $0.01 per side</option><option value="double">16 bp + $0.02 per side</option></select></label>
+<label>Order by<select id="sort"><option value="net">Net profit</option><option value="drawdown">Smallest drawdown</option><option value="utilization">Most capital used</option><option value="name">Policy</option></select></label>
+</section>
+<p id="caption"></p><main><table><thead><tr><th>Rule</th><th>Wait</th><th>Expiry</th><th>Net profit</th><th>Change</th><th>Drawdown</th><th>Avg use</th><th>Weekly buys</th><th>Quiet buys</th><th>Weekly blocked</th></tr></thead><tbody id="results"></tbody></table></main>
+<p>Wait starts at 09:31 New York time for weekly orders and 09:46 for Quiet. Expiry is measured from the decision, capped at 09:35 or 09:50 respectively. Blocked counts eligible weekly orders stopped by pending earlier buys. One basis point (bp) is 0.01%.</p>
+<details><summary>How to read the comparison</summary>
+<p>The reference row uses the current weekly buy rule. The Quiet and combined views add Quiet with the same 101% opening cap. The single-basket tests change only the named strategy to a 10 bp discount. Dynamic uses 5% of recent daily volatility plus half the quoted spread, bounded at 5–30 bp.</p>
+<p>The study requires a valid displayed ask and sufficient size for at least 100 milliseconds after one second of modeled latency. An exchange quote does not guarantee a broker fill. Daily closing drawdowns can miss intraday losses. Selecting the best row after viewing both years risks overfitting. Consult the study report for the walk-forward checks and eligibility screen.</p></details>
+<script>
+const data=/*DATA*/[];
+const el=id=>document.getElementById(id);
+const usd=v=>v.toLocaleString("en-US",{style:"currency",currency:"USD"});
+function draw(){
+ const g=el("group").value, key=el("sort").value;
+ const all=data.filter(r=>r.case===el("cost").value&&r.period===el("period").value);
+ const ref=all.find(r=>r.label===("QJ".includes(g)?"quiet":"fixed"));
+ const rows=all.filter(r=>g==="O"?r.label.startsWith("only_"):r.label.startsWith(g));
+ rows.sort((a,b)=>key==="name"?a.label.localeCompare(b.label):key==="drawdown"?a[key]-b[key]:b[key]-a[key]);
+ el("caption").textContent=rows.length+" variants · Change versus "+(ref.label==="fixed"?"current weekly rules":"weekly rules plus unchanged Quiet")+" · "+usd(ref.net)+" reference profit";
+ const body=el("results");body.replaceChildren();
+ for(const r of [ref,...rows]){
+  const isRef=r===ref, change=r.net-ref.net;
+  const [cut,wait,life]=(g==="Q"?r.quiet:r.weekly).split("-");
+  const title=isRef?"Reference":g==="O"?r.label.slice(5)+" · 10 bp":cut==="auto"?"Dynamic":cut+" bp";
+  const values=[title,wait+"s",life==="240"?"Cutoff":life+"s",usd(r.net),isRef?"—":usd(change),usd(r.drawdown),r.utilization.toFixed(1)+"%",r.w_filled,r.q_filled,r.w_blocked];
+  const tr=body.insertRow();if(isRef)tr.className="ref";
+  values.forEach((v,j)=>{const td=tr.insertCell();td.textContent=v;if(j===4&&!isRef)td.className=change>0?"up":"down"});
+ }
+}
+document.querySelectorAll("select").forEach(s=>s.addEventListener("change",draw));draw();
+</script></body></html>

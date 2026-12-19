@@ -176,6 +176,9 @@ class Portfolio(ref.Replay):
     def entry_fill(self, bars):
         return ref.limit_fill(bars, 20, self.bp, earliest=19 if self.case == "later" else 16)
 
+    def candidate_fill(self, symbol, size, bars):
+        return self.entry_fill(bars)
+
     def allocate(self):
         if self.rule == "fixed" or self.i not in self.m.ranks:
             return
@@ -210,7 +213,7 @@ class Portfolio(ref.Replay):
         for s, sec, sector_room in chosen:
             size = min(750, budget / len(chosen), sector_room)
             bars = self.m.minute.get((self.i, s), {})
-            hit = self.entry_fill(bars)
+            hit = self.candidate_fill(s, size, bars)
             submitted = False
             if hit is not None:
                 minute, ratio = hit
