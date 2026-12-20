@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuantLab · Weekly allocations</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:clamp(16px,3vw,42px);max-width:1450px;background:#f4f6f7;color:#142d40;font:15px/1.5 system-ui,sans-serif}
+header{border-top:5px solid #006c69;padding-top:16px}
+h1{font-size:clamp(26px,4vw,46px);margin:8px 0;letter-spacing:-.045em;line-height:1.15}
+small{font-weight:750;color:#006c69;letter-spacing:.1em}
+p{color:#425567;max-width:100ch;margin:10px 0}
+nav{display:flex;flex-wrap:wrap;gap:14px;margin:20px 0}
+label{display:grid;font-size:13px;font-weight:650;gap:5px}
+select{font:inherit;padding:9px;color:#123046;background:white;border:1px solid #b1c2cb;border-radius:6px}
+section,main{background:white;border:1px solid #d5dfe6;border-radius:10px}
+section{padding:16px;display:grid;grid-template-columns: minmax(0,2fr) minmax(250px,1fr);gap:22px;align-items:center}
+h2{font-size:20px;line-height:1.2;margin:8px 0}
+svg{width:100%;font-size:13px;fill:#3f5464}
+main{overflow:auto;max-height:65vh;margin:16px 0}
+table{width:100%;font-variant-numeric:tabular-nums;white-space:nowrap;border-collapse:collapse;font-size:14px}
+th,td{text-align:right;border-bottom:1px solid #e8edef;padding:10px 11px}
+th{position:sticky;top:0;background:#18384b;color:white;z-index:2}
+th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+tr{cursor:pointer}
+tr.active,tr:hover,tr:focus-visible{background:#e3f4f1}
+.bad{color:#ae3a21}.good{color:#006c69}
+circle{cursor:pointer}circle:hover{stroke:#132b40;stroke-width:3}
+#key{display:flex;flex-wrap:wrap;gap:16px;font-weight:650;font-size:13px}
+@media(max-width:850px){section{grid-template-columns:1fr}svg{font-size:17px}table{font-size:13px}}
+</style></head>
+<body>
+<header><small>QUANTLAB &nbsp; / &nbsp; STUDY 022 &nbsp; / &nbsp; SIMULATION ONLY</small>
+<h1>Weekly stock agreement and entry prices</h1>
+<p>January 2, 2025 – December 11, 2026 · $10,000 shared account · 100 weekly selections · 40 portfolios</p>
+</header>
+<nav>
+<label>Period<select id="period"><option value="all">Both years</option><option>2025</option><option>2026</option></select></label>
+<label>Execution test<select id="scenario"><option value="base">Standard costs</option><option value="double">Double costs</option><option value="strict">Stricter liquidity</option><option value="slow">Five-second latency</option><option value="offset">Poll ten seconds later</option><option value="sip_ask">Consolidated asks</option></select></label>
+<label>Entry policy<select id="mode"><option value="">All entry policies</option></select></label>
+<label>Sort by<select id="sort"><option value="net">Highest net profit</option><option value="utilization">Highest use</option><option value="drawdown">Smallest drawdown</option></select></label>
+</nav>
+<section>
+<div><div id="key"></div><svg id="plot" viewBox="0 0 720 300" role="img" aria-label="Average use versus net profit, dashed lines show the current portfolio"></svg></div>
+<div aria-live="polite" id="detail"></div>
+</section>
+<p id="baseline"></p>
+<main><table>
+<thead><tr><th>Entry</th><th>Allocation</th><th>Net</th><th>Change</th><th>Use</th><th>Drawdown</th><th>Buys</th><th>Active days</th><th>Weekly fills</th><th>Costs</th></tr></thead>
+<tbody></tbody></table></main>
+<p>Select a row or dot for details. Changes and dashed lines use the current portfolio in the selected scenario. Red drawdown figures exceed its drawdown by more than 10%. Use measures average morning holdings at cost. Drawdown uses daily closes.</p>
+<p>Selective bids take confirmed opening momentum immediately. Otherwise they wait until at least 09:31:20 and bid 0.20% below the last completed minute close. The + opens versions split missing opening allocations among the remaining stocks before the first decisions. Every policy stops buying at 09:35 New York time.</p>
+<p>Priority gives three or more votes 1.5× weight. Cuts reduce single picks before normalization. Graduated adds 25% per additional vote. Distinct counts identical baskets once. Transfers draw only on uncommitted lower-vote slots. Combined uses distinct votes, graduated weights, priority, a 50% single cut and transfers.</p>
+<p>All dates have been used in prior research. Quote depth cannot guarantee a fill. Archived insider signals end in September 2026.</p>
+<script>
+const data=/*DATA*/[];
+const $=s=>document.querySelector(s);
+const cash=v=>v.toLocaleString('en-US',{style:'currency',currency:'USD'});
+const pct=v=>v.toFixed(2)+'%';
+const modes={cap:'Current cap',cap_open:'Cap + opens',select:'Selective',select_open:'Selective + opens'};
+const colors={cap:'#204d94',cap_open:'#b55418',select:'#6941a7',select_open:'#007769'};
+const rules={equal:'Equal slots',graded:'Graduated',priority:'Priority 3+',cut25:'Cut singles 25%',cut50:'Cut singles 50%',cut75:'Cut singles 75%',distinct:'Distinct votes',move:'Transfers',graded_move:'Graduated + transfers',combined:'Combined'};
+for(const [k,v] of Object.entries(modes)){
+  $('#mode').add(new Option(v,k));
+  $('#key').innerHTML+='<span style="color:'+colors[k]+'">● '+v+'</span>';
+}
+let selected='cap:equal';
+function draw(){
+ const all=data.filter(r=>r.case===$('#scenario').value && r.period===$('#period').value);
+ const base=all.find(r=>r.label==='cap:equal'), sort=$('#sort').value;
+ const rows=all.filter(r=>!$('#mode').value||r.mode===$('#mode').value).sort((a,b)=>(sort==='drawdown'?1:-1)*(a[sort]-b[sort]));
+ const pick=rows.find(r=>r.label===selected)||rows[0];
+ selected=pick.label;
+ $('#baseline').textContent='Current portfolio · '+cash(base.net)+' net · '+pct(base.utilization)+' use · '+cash(base.drawdown)+' drawdown · '+cash(base.drawdown*1.1)+' drawdown limit';
+ $('#detail').innerHTML='<small>SELECTED PORTFOLIO</small><h2>'+modes[pick.mode]+' · '+rules[pick.rule]+'</h2><p>'+cash(pick.net)+' net at '+pct(pick.utilization)+' use</p><p>'+cash(pick.delta)+' versus current and '+cash(pick.vs_mode_net)+' versus equal slots with this entry policy.</p><p>'+cash(pick.no_best)+' advantage after removing the strongest incremental week.</p><p>'+cash(pick.extra_filled)+' of '+cash(pick.moved)+' transferred dollars filled across this period.</p>';
+ const xs=all.map(r=>r.utilization), ys=all.map(r=>r.net);
+ const x0=Math.floor(Math.min(...xs))-1,x1=Math.ceil(Math.max(...xs))+1;
+ const y0=Math.floor(Math.min(...ys)/100)*100-100,y1=Math.ceil(Math.max(...ys)/100)*100+100;
+ const x=v=>86+(v-x0)*610/(x1-x0),y=v=>244-(v-y0)*220/(y1-y0);
+ let svg='';
+ for(let i=0;i<=4;i++){
+   const a=x0+(x1-x0)*i/4,b=y0+(y1-y0)*i/4;
+   svg+='<path stroke="#e0e6ea" d="M86 '+y(b)+'H696 M'+x(a)+' 24V244"/><text x="77" y="'+(y(b)+5)+'" text-anchor="end">$'+b.toFixed(0)+'</text><text x="'+x(a)+'" y="265" text-anchor="middle">'+a.toFixed(1)+'%</text>';
+ }
+ svg+='<text x="390" y="291" text-anchor="middle">Average capital use</text><text x="86" y="15">Net profit</text><path stroke="#445a68" stroke-dasharray="4 4" d="M86 '+y(base.net)+'H696 M'+x(base.utilization)+' 24V244"/>';
+ $('tbody').replaceChildren();
+ for(const r of rows){
+   const tr=$('tbody').insertRow();
+   tr.tabIndex=0;
+   if(r===pick) tr.className='active';
+   for(const v of [modes[r.mode],rules[r.rule],cash(r.net),cash(r.delta),pct(r.utilization),cash(r.drawdown),r.entries,r.active+' / '+r.days,r.w_filled,cash(r.exit_costs_both_sides)]) tr.insertCell().textContent=v;
+   tr.cells[3].className=r.delta<0?'bad':'good';
+   if(r.drawdown>1.1*base.drawdown)tr.cells[5].className='bad';
+   tr.onclick=()=>{selected=r.label;draw()};
+   tr.onkeydown=e=>{if(e.key==='Enter'){tr.click();$('tr.active').focus()}};
+   svg+='<circle data-label="'+r.label+'" cx="'+x(r.utilization)+'" cy="'+y(r.net)+'" r="5.6" fill="'+colors[r.mode]+'" stroke="white"><title>'+modes[r.mode]+' · '+rules[r.rule]+' · '+cash(r.net)+' · '+pct(r.utilization)+'</title></circle>';
+ }
+ $('#plot').innerHTML=svg+'<circle cx="'+x(pick.utilization)+'" cy="'+y(pick.net)+'" r="9" stroke="#142d40" stroke-width="2" fill="none" pointer-events="none"/>';
+}
+$('#plot').onclick=e=>{if(e.target.dataset.label){selected=e.target.dataset.label;draw()}};
+document.querySelectorAll('select').forEach(el=>el.onchange=draw);
+draw();
+</script></body></html>
