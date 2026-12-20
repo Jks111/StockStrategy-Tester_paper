@@ -69,7 +69,7 @@ def targets(plans, rule, opens=None):
     return counts, sizes
 
 
-def move_cash(plans, counts, initial, sizes, ready, ineligible):
+def move_cash(plans, counts, initial, sizes, ready, ineligible, *, quarters=2, headroom=None):
     """Integer cents. Only uncommitted donors and first submissions qualify."""
     assert not ready & ineligible
     donors = defaultdict(list)
@@ -85,12 +85,17 @@ def move_cash(plans, counts, initial, sizes, ready, ineligible):
         # Missing or temporarily ineligible targets can lose their entire slot.
         # Prioritize the highest agreement and then retain frozen basket order.
         for r in sorted(receivers, key=lambda k: -counts[plans[k].ticker]):
-            room = min(100000 - amounts[r], round(initial[r] * 100) // 2)
+            room = min(100000 - amounts[r], round(initial[r] * 100) * quarters // 4)
+            symbol = plans[r].ticker
+            if headroom is not None:
+                room = min(room, headroom[symbol])
             for d in sorted(donors[arm], key=lambda k: counts[plans[k].ticker]):
                 taken = min(room, amounts[d])
                 amounts[r] += taken
                 amounts[d] -= taken
                 transferred += taken
+                if headroom is not None:
+                    headroom[symbol] -= taken
                 room -= taken
                 if not room:
                     break
@@ -114,6 +119,15 @@ class Replay(sim.Portfolio):
         super().__init__(m, design, case, recycle=mode.endswith("_open"))
         self.rule22 = rule
         self.transfers = []
+
+    def entry_rule(self, book, sec, ask, votes):
+        return sim.first_rule(self.design, book, sec, ask)
+
+    def transfer_limits(self, plans, sizes):
+        return {}
+
+    def bid(self, intent, book, sec, quote, votes, available):
+        return sim.attempt(intent, book, sec, quote, self.market_case)
 
     def primary(self):
         # Reproduce 019's one-shot path with an explicit reallocation just before
@@ -150,12 +164,15 @@ class Replay(sim.Portfolio):
                 if q is None:
                     ineligible.add(s)
                     continue
-                rule = sim.first_rule(self.design, book, sec, q[1])
+                rule = self.entry_rule(book, sec, q[1], counts[s])
                 if rule and book.ratio:
                     ready[s] = (rule, q)
             if ready and ineligible and self.rule22 in MOVE:
                 before = sizes.copy()
-                moved = move_cash(plans, counts, initial, sizes, set(ready), ineligible)
+                moved = move_cash(
+                    plans, counts, initial, sizes, set(ready), ineligible,
+                    **self.transfer_limits(plans, sizes),
+                )
                 if moved:
                     assert abs(sum(sizes) - sum(before)) < 1e-6
                     for k, t in enumerate(plans):
@@ -172,6 +189,7 @@ class Replay(sim.Portfolio):
                                     change=sizes[k] - before[k],
                                 )
                             )
+            available = 7500 - shadow.used(ref.WEEKLY | ref.EXTRA)
             for s, (rule, q) in ready.items():
                 book = markets[s]
                 indices = groups[s]
@@ -183,7 +201,7 @@ class Replay(sim.Portfolio):
                     continue
                 anchor = book.closes.get(sec // 60 - 1, book.reference)
                 intent = sim.Intent(rule, sec, anchor, slots)
-                order, bp = sim.attempt(intent, book, sec, q, self.market_case)
+                order, bp = self.bid(intent, book, sec, q, counts[s], available)
                 resume = max(resume, order.fill.second + 0.5 if order.fill else order.expiry)
                 total = sum(x for _, x in slots)
                 self.attempts.append(
@@ -227,11 +245,11 @@ class Replay(sim.Portfolio):
         assert all(self.used({a}) <= limit + 1e-6 for a, limit in LIMITS.items())
 
 
-def qualify(summary, intervals):
+def qualify(summary, intervals, base=BASE):
     lookup = summary.set_index(["case", "label", "period"]).to_dict("index")
 
     def passed(label, p):
-        a, b = lookup["base", label, p], lookup["base", BASE, p]
+        a, b = lookup["base", label, p], lookup["base", base, p]
         return bool(
             a["delta"] > 0
             and a["utilization"] > b["utilization"]
@@ -253,7 +271,7 @@ def qualify(summary, intervals):
         )
     screen = pd.DataFrame(rows).merge(intervals, on="label", validate="one_to_one")
     candidates = screen[screen.train]
-    choice = BASE if candidates.empty else candidates.loc[candidates.net25.idxmax(), "label"]
+    choice = base if candidates.empty else candidates.loc[candidates.net25.idxmax(), "label"]
     screen["selected"] = screen.label == choice
     screen["passes"] = screen.train & screen.forward & screen.pooled & (screen.adjusted_low > 0)
     print("Selected for 2026", choice, "passed", list(screen[screen.passes].label), flush=True)

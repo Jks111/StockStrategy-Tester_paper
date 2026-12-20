@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuantLab · Capital use and weekly pricing</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1390px;padding:clamp(14px,3vw,40px);font:15px/1.5 system-ui,sans-serif;color:#142d40;background:#f5f7f8}
+header{border-top:5px solid #006c69;padding-top:16px}
+small{font-weight:bold;letter-spacing:.1em;color:#006c69}
+h1{font-size:clamp(26px,4vw,44px);line-height:1.13;margin:8px 0;letter-spacing:-.04em}
+p{margin:10px 0;max-width:110ch;color:#425567}
+nav{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0}
+label{display:grid;font-size:13px;font-weight:650;gap:5px}
+select{font:inherit;padding:9px;color:#123046;background:white;border:1px solid #b1c2cb;border-radius:6px}
+section,main{background:white;border:1px solid #d5dfe6;border-radius:10px}
+section{padding:16px;display:grid;grid-template-columns:minmax(0,2fr) minmax(240px,1fr);gap:20px;align-items:center}
+h2{font-size:20px;line-height:1.2;margin:8px 0}
+svg{width:100%;font-size:13px;fill:#3f5464}
+main{overflow:auto;max-height:65vh;margin:16px 0}
+table{width:100%;font-variant-numeric:tabular-nums;white-space:nowrap;border-collapse:collapse;font-size:14px}
+th,td{text-align:right;border-bottom:1px solid #e8edef;padding:9px 10px}
+th{position:sticky;top:0;background:#18384b;color:white}
+th:first-child,td:first-child{text-align:left;font-weight:bold}
+tr{cursor:pointer}
+tr.active,tr:hover,tr:focus-visible{background:#e3f4f1}
+.bad{color:#ae3a21}.good{color:#006c69}
+circle{cursor:pointer}circle:hover{stroke:#132b40;stroke-width:3}
+@media(max-width:850px){section{grid-template-columns:1fr}svg{font-size:17px}table{font-size:13px}}
+</style></head>
+<body><header><small>QUANTLAB &nbsp; / &nbsp; STUDY 023 &nbsp; / &nbsp; SIMULATION ONLY</small>
+<h1>What did the extra capital earn?</h1>
+<p>January 2, 2025 – December 11, 2026 · $10,000 shared account · 31 alternatives and two controls</p>
+</header>
+<nav>
+<label>Period<select id="period"><option value="all">Both years</option><option>2025</option><option>2026</option></select></label>
+<label>Execution test<select id="scenario"><option value="base">Standard costs</option><option value="double">Double costs</option><option value="strict">Stricter liquidity</option><option value="slow">Five-second latency</option><option value="offset">Poll ten seconds later</option><option value="sip_ask">Consolidated asks</option></select></label>
+<label>Compare against<select id="benchmark"><option value="reference">022 selective</option><option value="paper_rules">Paper rules</option></select></label>
+<label>Show<select id="mode"><option value="">All portfolios</option><option value="key">Single ideas and all five</option><option value="both">Higher profit and use within risk limit</option></select></label>
+<label>Sort by<select id="sort"><option value="net">Highest net profit</option><option value="utilization">Highest use</option><option value="drawdown">Smallest drawdown</option></select></label>
+</nav>
+<section>
+<div><svg id="plot" viewBox="0 0 720 300" role="img" aria-label="Average use versus net profit, dashed lines show the benchmark"></svg>
+<p><b class="good">● Higher profit and use within risk limit</b> &nbsp; <b class="bad">● Drawdown above limit</b> &nbsp; ● Other</p></div>
+<div aria-live="polite" id="detail"></div>
+</section>
+<p id="baseline"></p>
+<p><b>A</b> Hybrid entries &nbsp; <b>B</b> Concentration limit &nbsp; <b>C</b> Dynamic discount &nbsp; <b>D</b> Market-based transfers &nbsp; <b>E</b> Low-correlation entries</p>
+<main><table>
+<thead><tr><th>Portfolio</th><th>Net</th><th>Change</th><th>Use</th><th>Drawdown</th><th>Buys</th><th>Buy days</th><th>Active days</th><th>Overnight</th><th>Costs</th></tr></thead>
+<tbody></tbody></table></main>
+<p>Select a row or dot to inspect a portfolio. The chart compares one period and execution scenario at a time. Green requires higher net and morning holdings at cost, with closing drawdown no more than 10% above the comparison. The full study also checks both years, costs, week dependence and multiple testing.</p>
+<p>Weekly orders stop at 09:35 New York time. E uses a separate 09:46–09:50 window on other days. Historical quote depth cannot guarantee a fill. All dates have been used in prior research. Archived insider signals end in September 2026.</p>
+<script>
+const data=/*DATA*/[];
+const $=s=>document.querySelector(s);
+const cash=v=>v.toLocaleString('en-US',{style:'currency',currency:'USD'});
+const pct=v=>v.toFixed(2)+'%';
+const names={reference:'022 selective',paper_rules:'Paper rules',A:'Hybrid entries',B:'Concentration limit',C:'Dynamic discount',D:'Market-based transfers',E:'Low-correlation entries'};
+const describe=k=>names[k]||[...k].map(c=>names[c]).join(' + ');
+const label=k=>names[k]?(k.length===1?k+' · ':'')+names[k]:k;
+let selected='ABCDE';
+function draw(){
+ const all=data.filter(r=>r.case===$('#scenario').value && r.period===$('#period').value);
+ const base=all.find(r=>r.label===$('#benchmark').value), sort=$('#sort').value;
+ const risk=r=>r.drawdown>1.1*base.drawdown;
+ const better=r=>!risk(r)&&r.net>base.net&&r.utilization>base.utilization;
+ const mode=$('#mode').value;
+ const rows=all.filter(r=>r===base||!mode||(mode==='key'?(names[r.label]||r.label==='ABCDE'):better(r))).sort((a,b)=>(sort==='drawdown'?1:-1)*(a[sort]-b[sort]));
+ const pick=rows.find(r=>r.label===selected)||rows[0];
+ selected=pick.label;
+ $('#baseline').textContent=label(base.label)+' · '+cash(base.net)+' net · '+pct(base.utilization)+' use · '+cash(base.drawdown)+' drawdown · '+cash(base.drawdown*1.1)+' drawdown limit';
+ $('#detail').innerHTML='<small>'+label(pick.label)+'</small><h2>'+describe(pick.label)+'</h2><p>'+cash(pick.net)+' net at '+pct(pick.utilization)+' use</p><p>'+cash(pick.net-base.net)+' net change and '+(pick.utilization-base.utilization).toFixed(2)+' percentage points of use.</p><p>'+cash(pick.drawdown)+' drawdown · '+pick.w_filled+' weekly fills · '+pick.q_filled+' complementary fills</p>'+(base.label==='reference'?'<p>'+cash(pick.no_best)+' change without the strongest incremental week.</p>':'');
+ const xs=all.map(r=>r.utilization),ys=all.map(r=>r.net);
+ const x0=Math.floor(Math.min(...xs))-1,x1=Math.ceil(Math.max(...xs))+1;
+ const y0=Math.floor(Math.min(...ys)/100)*100-100,y1=Math.ceil(Math.max(...ys)/100)*100+100;
+ const x=v=>86+(v-x0)*610/(x1-x0),y=v=>244-(v-y0)*220/(y1-y0);
+ let svg='';
+ for(let i=0;i<=4;i++){
+   const a=x0+(x1-x0)*i/4,b=y0+(y1-y0)*i/4;
+   svg+='<path stroke="#e0e6ea" d="M86 '+y(b)+'H696 M'+x(a)+' 24V244"/><text x="77" y="'+(y(b)+5)+'" text-anchor="end">$'+b.toFixed(0)+'</text><text x="'+x(a)+'" y="265" text-anchor="middle">'+a.toFixed(1)+'%</text>';
+ }
+ svg+='<text x="390" y="291" text-anchor="middle">Average capital use</text><text x="86" y="15">Net profit</text><path stroke="#445a68" stroke-dasharray="4 4" d="M86 '+y(base.net)+'H696 M'+x(base.utilization)+' 24V244"/>';
+ $('tbody').replaceChildren();
+ for(const r of rows){
+   const tr=$('tbody').insertRow();
+   tr.tabIndex=0;
+   if(r===pick) tr.className='active';
+   for(const v of [label(r.label),cash(r.net),cash(r.net-base.net),pct(r.utilization),cash(r.drawdown),r.entries,r.buy_days,r.active,pct(r.overnight),cash(r.exit_costs_both_sides)]) tr.insertCell().textContent=v;
+   if(better(r))tr.cells[0].className='good';
+   if(risk(r))tr.cells[4].className='bad';
+   tr.onclick=()=>{selected=r.label;draw()};
+   tr.onkeydown=e=>{if(e.key==='Enter'){tr.click();$('tr.active').focus()}};
+   const color=risk(r)?'#ae3a21':better(r)?'#006c69':'#415674';
+   svg+='<circle data-label="'+r.label+'" cx="'+x(r.utilization)+'" cy="'+y(r.net)+'" r="5.6" fill="'+color+'" stroke="white"><title>'+label(r.label)+' · '+cash(r.net)+' · '+pct(r.utilization)+'</title></circle>';
+ }
+ $('#plot').innerHTML=svg+'<circle cx="'+x(pick.utilization)+'" cy="'+y(pick.net)+'" r="9" stroke="#142d40" stroke-width="2" fill="none" pointer-events="none"/>';
+}
+$('#plot').onclick=e=>{if(e.target.dataset.label){selected=e.target.dataset.label;draw()}};
+document.querySelectorAll('select').forEach(el=>el.onchange=draw);
+draw();
+</script></body></html>
