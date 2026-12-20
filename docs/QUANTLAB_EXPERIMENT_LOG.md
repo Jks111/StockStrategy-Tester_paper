@@ -799,3 +799,16 @@ Require greater net and average utilization than current annually and pooled, ma
 Under IEX decisions the parent Quiet trades lost $26.19 versus a $424.55 gain using consolidated entry data. No primary variant increased use under IEX with current basket limits. Keep Quiet, variable sizing, late recovery and switching offline. If authorized later, first observe the 019 selective weekly entries with missing-open redistribution and no Quiet alongside current. That simulation earned $3,010.33 with $1,136.09 drawdown but used 34.46% and depended on feed choice. Validate new dated decisions, order ownership and cancellation/restart safety before considering paper activation. No worker changes.
 
 The 020 replay uses the 018 quote digest, 019 main and resized summaries recorded above, plus 461 additional quote files and 261 IEX opening-bar files (SHA-256 `bbf8231ba2a0fbb564eaee1fb364916fa2676a817ff83cd2ea2a8a106514c20c`). All 588 rows in the first seven scenarios reproduced exactly in the final 672-row run, including the same base CSV digests. Final summary SHA-256 `67111e4c4d06b8129c255a62251a56909c30f7753b0648c85eee82adb30cff1d`. The local manifest, ledgers and interactive comparison are under `var/experiments/ql-cycle-020`.
+
+### 020 follow-up · Weekly observation implementation and verification
+
+The [weekly comparison](PAPER_WORKER_GUIDE.md#weekly-entry-comparison-simulation-only) now observes the original and selective 019 rules with the same opening data. The selective model reserves each order independently and reallocates missing opening bars inside each basket only once. The existing worker retains all trading decisions. No Quiet, later recovery, switching or paper activation.
+
+Run `.\.venv\Scripts\python.exe -B scripts/replays/weekly_observation_check.py` from the root with the archived 014 IEX bars, 018 IEX and SIP quotes and 019 current plan ledger (SHA-256 `8aa7cadfeeb35813e8338e1f6de739faa5fcf63b80ac64c122a56019e4cbe231`). Reset to $10,000 cash with 10% reserved each week, preserve $7,500 in weekly limits, use alphabetical priority within each basket and sample every 20 seconds. The consolidated replay uses one second of latency and 100 ms of displayed depth. It checks limits, cutoff, ownership and cash accounting. It omits other holdings, exits and portfolio returns. These dates have already been studied.
+
+| Weekly entries | Planned slots | Original fills | Selective fills | Mean original purchases per week | Mean selective purchases per week |
+|---|---:|---:|---:|---:|---:|
+| 2025, 51 weeks | 1,216 | 639 | 445 | $3,939.70 | $3,386.17 |
+| 2026 through Dec 11, 49 weeks | 1,176 | 577 | 410 | $3,679.59 | $2,971.73 |
+
+Across 100 weeks, provisional IEX samples counted 797 original and 578 selective fills. Consolidated quotes supported 1,216 and 855 respectively. Selective weekly purchases averaged 16.5% fewer dollars. All simulated reservations cleared by expiry and cutoff, price and capital checks passed. This check provides no new evidence on net profit or drawdown. Keep the existing worker rules and collect at least 12 fresh weekly comparisons before reviewing activation, including missing quote coverage, unverified eligibility, missed gains, costs and cancellation discrepancies.

@@ -102,6 +102,32 @@ class HttpTests(unittest.TestCase):
         )
         return urllib.request.urlopen(request, timeout=5)
 
+    def test_weekly_observation_controls_never_start_or_change_trading(self):
+        path = "/api/paper-basket/weekly-observation"
+        with self.request("/api/bootstrap") as response:
+            headers = {"X-Quantlab-Token": json.load(response)["token"]}
+        with patch.object(self.server.basket, "command", side_effect=AssertionError), patch.object(
+            self.server.basket, "broker", side_effect=AssertionError
+        ):
+            for url in ("/weekly-observation.css", "/weekly-observation.js"):
+                with self.request(url) as response:
+                    self.assertEqual(response.status, 200)
+            with self.assertRaises(urllib.error.HTTPError) as denied:
+                self.request(path, {"action": "pause"})
+            self.assertEqual(denied.exception.code, 403)
+            denied.exception.close()
+            with self.assertRaises(urllib.error.HTTPError) as denied:
+                self.request(path, {"action": "start"}, headers)
+            self.assertEqual(denied.exception.code, 400)
+            denied.exception.close()
+            for action, expected in (("pause", False), ("resume", True)):
+                with self.request(path, {"action": action}, headers) as response:
+                    self.assertTrue(json.load(response)["ok"])
+                with self.request(path) as response:
+                    data = json.load(response)
+                self.assertEqual(data["enabled"], expected)
+                self.assertIsNone(data["comparison"])
+
     def test_live_worker_read_only_monitor(self):
         with patch.object(self.server.basket, "broker", side_effect=AssertionError):
             with self.request("/api/paper-basket/activity") as response:

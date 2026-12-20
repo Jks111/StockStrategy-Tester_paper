@@ -47,6 +47,7 @@ from .research_data import browse
 from .research_refresh import COLLECTORS, clean_saved_research, refresh_research
 from .storage import Store
 from .strategies import catalog
+from .weekly_watch import WeeklyWatch
 from .worker_activity import activity
 from .worker_control import WorkerControl
 from .worker_daily import local_day, save_report, saved_report
@@ -104,6 +105,8 @@ class LocalServer(ThreadingHTTPServer):
             self.worker.stop_event.set()
         if hasattr(self, "basket"):
             self.basket.stop.set()
+        if hasattr(self, "weekly_watch"):
+            self.weekly_watch.stop.set()
 
     def worker_command(self, worker, body):
         with self.control_lock:
@@ -297,6 +300,9 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
                     self.send(self.server.basket.view())
                 elif path == "/api/paper-basket/activity":
                     self.send(activity(self.server.basket, q.get("cursor", [None])[0]))
+                elif path == "/api/paper-basket/weekly-observation":
+                    self.send(self.server.weekly_watch.view(
+                        self.server.basket.account_id, q.get("day", [None])[0]))
                 elif path == "/api/paper-basket/budget-preview":
                     account = self.server.basket.broker().get("/account")
                     self.send({key: float(account[key]) for key in ("equity", "cash")})
@@ -434,7 +440,8 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
                     if name not in ("index.html", "app.js", "style.css", "company-network.js", "company-network.css",
                                     "research-data.js", "research-data.css", "dataroma.js",
                                     "live-worker.js", "live-worker.css", "dashboard-session.js",
-                                    "worker-reports.css", "worker-reports.js"):
+                                    "worker-reports.css", "worker-reports.js",
+                                    "weekly-observation.js", "weekly-observation.css"):
                         self.send({"error": "Not found"}, 404)
                         return
                     content = (UI / name).read_bytes()
@@ -481,6 +488,9 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
                     self.send(report)
                 elif path == "/api/paper-basket":
                     self.server.worker_command(self.server.basket, body)
+                    self.send({"ok": True})
+                elif path == "/api/paper-basket/weekly-observation":
+                    self.server.weekly_watch.control(body["action"])
                     self.send({"ok": True})
                 elif path == "/api/paper-basket/daily-report":
                     self.send(save_report(store, self.server.basket.account_id, body.get("day", local_day())))
@@ -700,6 +710,8 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
         service = server.service = Service(store, recover_runs=recover_runs)
         server.worker = WorkerControl(store)
         server.basket = PaperBasket(store)
+        server.weekly_watch = WeeklyWatch(store, server.basket.observation_context)
+        server.weekly_watch.start()
         enroll_dataroma(store)
         instance.publish(server.server_port)
     except BaseException:

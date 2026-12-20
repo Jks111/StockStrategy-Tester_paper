@@ -1,0 +1,13 @@
+#weekly-observation { margin-top: 16px }
+#weekly-observation .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+#weekly-observation [hidden] { display: none }
+#weekly-observation table { width: 100%; white-space: nowrap; font-variant-numeric: tabular-nums }
+#weekly-observation #wo-books tr:last-child { color: var(--up); font-weight: 600 }
+#weekly-observation #wo-state { border-left: 3px solid var(--up); padding: 3px 10px }
+#weekly-observation summary { cursor: pointer }
+#weekly-observation details p { max-width: 90ch }
+#weekly-observation select { min-width: 10em }
+@media(max-width: 680px) {
+  #weekly-observation .actions { width: 100% }
+  #weekly-observation .actions > * { flex: 1 1 auto }
+}

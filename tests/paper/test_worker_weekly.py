@@ -115,6 +115,9 @@ class WeeklyPaperTest(unittest.TestCase):
 
     def test_three_books_shared_ownership_restart_and_scheduled_exit(self):
         self.worker.cycle(self.broker)
+        self.assertEqual(self.worker.trial_seed[0], "test")
+        self.assertFalse(self.worker.trial_seed[1]["already_started"])
+        self.assertEqual(self.worker.trial_seed[1]["available"], 450000)
         self.assertEqual(len(self.orders), 18)
         self.assertTrue(all(o["side"] == "buy" for o in self.orders))
         self.assertEqual(Counter(o["notional"] for o in self.orders), {"200.00": 6, "250.00": 6, "300.00": 6})
@@ -138,6 +141,14 @@ class WeeklyPaperTest(unittest.TestCase):
         self.assertEqual(len(weekly), 16)
         self.assertTrue(all(o["position_intent"] == "sell_to_close" for o in weekly))
         self.assertFalse(self.worker.view()["monthly_strategy"]["enabled"])
+
+    def test_observer_failure_cannot_change_paper_orders(self):
+        with patch("quantlab.paper_basket.weekly_watch.snapshot", side_effect=ValueError("broken")):
+            self.worker.cycle(self.broker)
+        self.assertIsNone(self.worker.trial_seed)
+        self.assertEqual(len(self.orders), 18)
+        self.assertTrue(all(o["limit_price"] == "101.00" for o in self.orders))
+        self.assertEqual(sum(float(o["notional"]) for o in self.orders), 4500)
 
     def test_no_late_buys_and_research_only(self):
         self.stamp = "2026-12-14T14:35:00+00:00"

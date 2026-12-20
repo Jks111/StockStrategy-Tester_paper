@@ -15,6 +15,7 @@ from http.client import HTTPException
 from threading import Event, Lock, Thread
 from time import monotonic
 
+from . import weekly_watch
 from . import worker_insiders as insider
 from .calendars import schedule, sessions
 from .capital import CAPITAL_USD
@@ -311,6 +312,7 @@ class PaperBasket:
         self.research_only = False
         self.tracked_symbols = SYMBOLS
         self.weekly = Weekly(store.root)
+        self.trial_seed = None
         self.insiders = insider.InsiderPlans(store.root)
         self.pair_status = {}
         self.entry_gate = {"state": "starting"}
@@ -629,6 +631,7 @@ class PaperBasket:
             self.market = None
             self.account_summary = None
             self.account_id = None
+            self.trial_seed = None
             self.trace = CheckTrace()
             self.entry_gate = {"state": "starting"}
             self.stop.clear()
@@ -1076,6 +1079,16 @@ class PaperBasket:
                     qty -= take
         return True
 
+    def observation_context(self):
+        """A read-only snapshot for the observer thread. No broker or order handles."""
+        if (self.stop.is_set() or not self.thread or not self.thread.is_alive()
+                or not self.account_id or self.research_only or not self.weekly.enabled):
+            return None
+        account = self.account_id
+        source = self.trial_seed
+        seed = source[1] if source and source[0] == account else None
+        return account, seed, frozenset(self.weekly.failed), self.weekly.checked, self.weekly.assets.copy()
+
     def cycle(self, broker):
         self.trace.begin()
         try:
@@ -1372,6 +1385,19 @@ class PaperBasket:
                     (account, day),
                 )
             }
+        if (not urgent and not sell_only and not unsafe_pending and not self.research_only
+                and self.weekly.enabled and self.weekly.plan.get("entry") == day
+                and 1 <= minutes < ENTRY_MINUTES
+                and (not self.trial_seed or self.trial_seed[0] != account
+                     or self.trial_seed[1]["entry"] != day)):
+            # Copy once before the first weekly buy. A failed observer must never gate orders.
+            try:
+                self.trial_seed = (account, weekly_watch.snapshot(
+                    self.weekly.plan, STRATEGY_LIMITS, funds, strategy_used, ticker_used,
+                    quantities, set(blocked) | manual_today, buy_recorded,
+                ))
+            except Exception:
+                self.trial_seed = None
         # A scheduled exit only needs the exchange clock and reconciled owned shares.
         if not urgent:
             self.trace.step("data", "Loading quotes & bars")

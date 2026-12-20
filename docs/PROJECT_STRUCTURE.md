@@ -10,6 +10,7 @@
 | Check backtest execution or saved results | [Engine](../src/quantlab/engine.py), [jobs](../src/quantlab/jobs.py), [storage](../src/quantlab/storage.py) | [Core tests](../tests/) |
 | Change the dashboard or API | [Dashboard](../src/quantlab/ui/) and [server](../src/quantlab/server.py) | [HTTP tests](../tests/test_http.py) |
 | Trace paper decisions | [Paper worker](../src/quantlab/paper_worker.py), [basket](../src/quantlab/paper_basket.py) and the `worker_*.py` modules | [Paper tests](../tests/paper/) |
+| Compare weekly entries in simulation | [Data observer](../src/quantlab/weekly_watch.py) and [simulated orders](../src/quantlab/weekly_trial.py) | [Observation tests](../tests/paper/test_weekly_observation.py) and [offline replay](../scripts/replays/weekly_observation_check.py) |
 | Check an import or a public filing | [Data providers](../src/quantlab/data/), [collectors](../scripts/) and [evidence studies](../scripts/evidence/) | [Evidence tests](../tests/evidence/) |
 | Reproduce a study | [Experiment log](QUANTLAB_EXPERIMENT_LOG.md), [numbered studies](../scripts/experiments/) and [historical replays](../scripts/replays/) | [Experiment tests](../tests/experiments/) and [strategy tests](../tests/strategies/) |
 | Revisit an old idea | [Archived experiments](../archive/experiments/README.md) and [retired paper strategies](../archive/strategies/README.md) | [Archive conventions](../archive/README.md) |

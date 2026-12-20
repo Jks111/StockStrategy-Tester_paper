@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QuantLab · local research</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/company-network.css"><link rel="stylesheet" href="/research-data.css"><script src="/company-network.js" defer></script><script src="/research-data.js" defer></script><script src="/dataroma.js" defer></script><link rel="stylesheet" href="/live-worker.css"><script src="/live-worker.js" defer></script><link rel="stylesheet" href="/worker-reports.css"><script src="/worker-reports.js" defer></script><script src="/app.js" defer></script></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QuantLab · local research</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/company-network.css"><link rel="stylesheet" href="/research-data.css"><script src="/company-network.js" defer></script><script src="/research-data.js" defer></script><script src="/dataroma.js" defer></script><link rel="stylesheet" href="/live-worker.css"><script src="/live-worker.js" defer></script><link rel="stylesheet" href="/worker-reports.css"><script src="/worker-reports.js" defer></script><link rel="stylesheet" href="/weekly-observation.css"><script src="/weekly-observation.js" defer></script><script src="/app.js" defer></script></head>
 <body>
 <header><a class="brand" href="#charts" aria-label="QuantLab charts">QuantLab<span>LOCAL RESEARCH</span></a><div class="mode"><span class="dot"></span>Simulation only<button id="quit-dashboard" hidden>Quit QuantLab</button></div></header>
 <dialog id="dashboard-closed"><h2>QuantLab is shutting down</h2><p>Monitoring has stopped. You can close this tab. To start again, run Start QuantLab.cmd.</p></dialog>
@@ -263,6 +263,36 @@
 </section>
 <p id="monthly-basket-status" class="muted"></p>
 <div id="weekly-basket-status" class="muted"></div>
+<section id="weekly-observation" class="wr-panel" aria-labelledby="wo-title">
+ <div class="section-title">
+  <div><h2 id="wo-title">Weekly entry comparison</h2><p class="wr-note">Simulation only · Paper orders keep their existing rules.</p></div>
+  <div class="actions">
+   <select id="wo-date" aria-label="Weekly entry date" hidden></select>
+   <button type="button" id="wo-toggle" disabled>Pause observation</button>
+  </div>
+ </div>
+ <p id="wo-state" role="status" class="wr-note">Waiting for observation status…</p>
+ <div id="wo-content" hidden>
+  <div class="wr-metrics" id="wo-metrics"></div>
+  <div class="wr-stock-wrap"><table aria-label="Weekly policy comparison">
+   <thead><tr><th>Entry rules</th><th>Filled slots</th><th>Invested</th><th>Reserved</th><th>Available</th><th>Marked net</th></tr></thead>
+   <tbody id="wo-books"></tbody>
+  </table></div>
+  <p class="wr-note" id="wo-source"></p>
+  <details>
+   <summary>Compare individual purchases</summary>
+   <div class="wr-stock-wrap"><table aria-label="Weekly order details">
+    <thead><tr><th>Stock</th><th>Basket</th><th>Paper average</th><th>Original model</th><th>Proposed limit</th><th>Proposed fill</th><th>Invested</th><th>Result</th></tr></thead>
+    <tbody id="wo-slots"></tbody>
+   </table></div>
+  </details>
+ </div>
+ <details><summary>How this comparison works</summary>
+  <p class="wr-note">The original model buys within the opening band. The selective model buys confirmed momentum immediately. Otherwise it waits until 09:31:20 New York time and bids 0.20% below the previous minute close. Both stop at 09:35. The selective model reserves each order independently and shares missing opening allocations inside each basket.</p>
+  <p class="wr-note">Savings compare the same share quantity bought by the paper worker and the selective model. Reassigned dollars count only extra purchases above the original slot. A missed bid expired where the original model filled. Closing bid estimates include 0.08% and $0.01 per side. Missing marks leave net unavailable. A quoted price cannot guarantee a fill.</p>
+  <p class="wr-note">Pause stops observation and retains saved weeks. It never submits, cancels or changes paper orders. Resume continues from the next available observation.</p>
+ </details>
+</section>
 <section id="recovery-panel" class="worker-daily" aria-labelledby="recovery-heading" hidden>
   <div class="section-title"><h2 id="recovery-heading">Insider recovery</h2><strong id="recovery-stamp"></strong></div>
   <p id="recovery-state" role="status"></p>

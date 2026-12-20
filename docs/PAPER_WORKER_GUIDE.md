@@ -80,6 +80,20 @@ The local opt-in is the dated membership snapshot in `var/weekly-paper/members.j
 
 The PC needs to stay awake and online with QuantLab running. After a server restart, start the automatic paper session again. Browser refresh alone does not stop monitoring.
 
+### Weekly entry comparison (simulation only)
+
+After loading the updated server, **Worker → Weekly entry comparison** observes the next eligible weekly plan while the automatic paper worker runs. It is idle during research-only sessions. The existing paper worker still controls every order, cancellation and exit. The comparison cannot activate the proposed rules, change a budget or submit orders. Quiet Continuation and late recovery remain offline.
+
+1. The observer copies the first eligible pre-entry plan and available weekly cash after reconciliation. It leaves space for the other strategy budgets and the account reserve. An existing observation resumes from disk after restart. If there are already weekly orders and no saved observation, it skips the week.
+2. Both models receive the same independent IEX observations roughly every 20 seconds from 09:31 to before 09:35 New York time. The original model retries missing opens and waits for pending buys between polls. The selective model reserves each purchase separately against the account, basket and ticker limits. A partial fill keeps the unfilled balance reserved until simulated expiry.
+3. The selective model uses the normal cap if the first minute closed above its open and the ask still reaches that close. Otherwise it waits until at least 09:31:20 and bids 0.20% below the last completed minute close. Both require the opening band. Only the selective model divides the budget of missing opening bars across the remaining names in the same basket. That allocation freezes on the first observation. A late bar cannot reclaim the money.
+4. IEX fills are provisional. Starting at 09:51 the observer requests delayed consolidated quotes for the entry window. It replays the recorded decisions with one second of latency and requires sufficient displayed shares for the whole ticker for 100 milliseconds. A resting bid pays its limit. Missing depth can prevent a modeled fill. Exchange quotes cannot establish actual queue priority, a successful cancellation or execution after the cutoff.
+5. Select a saved week to inspect paper purchases, both simulations, missed bids and cash reserved. Savings compare only the overlapping number of shares per stock and strategy. Marked net values all three sets of purchases at common IEX bids in the last five minutes of the session, with estimated costs of 0.08% plus $0.01 each way. Missing marks leave net blank. The comparison freezes Joint marks at the close when a group failure is observed. These are estimates, even for paper purchases. Use the paper ledger for realized results and actual exits.
+
+**Pause observation** persists across restarts and discards in-flight observations. **Resume observation** keeps the saved history. Pausing has no effect on existing holdings or orders. The separate files live in `var/weekly-observations/` under an account fingerprint. The dated JSON stores the frozen inputs, timestamps, observations and comparison. The compressed quote file and its recorded checksum support a later audit. A paused or offline observer can miss polls, quote checks and closing marks. Use the displayed dates when reviewing an incomplete week.
+
+The worker and observer can receive different quotes. The observer uses known asset restrictions from the worker cache and reports unverified fractional eligibility. Its starting cash and holds are frozen. Later account changes, broker rejections and actual fills can differ from either simulation. Collect at least 12 fresh weekly decisions and review missing observations, deployment, net results, drawdowns and order safety before considering a separately authorized paper change.
+
 ## Portfolio sizing
 
 All automatic orders share the smaller of $10,000 and current paper account equity. The following limits apply to the $10,000 plan with the default reserve.

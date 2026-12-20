@@ -1873,6 +1873,8 @@ function renderRecovery(b) {
 
 async function refreshBasket() {
   const b = await api('paper-basket');
+  if (typeof weeklyObservation !== 'undefined') void weeklyObservation.refresh(b);
+  else if ($('#wo-state')) $('#wo-state').textContent = 'Restart QuantLab when safe to load observation support.';
   workerOverview = b;
   renderRecovery(b);
   renderPerformance(b.performance || []);
