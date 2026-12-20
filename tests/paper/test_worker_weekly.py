@@ -18,7 +18,16 @@ from quantlab.paper_basket import (
     PaperBasket,
 )
 from quantlab.storage import Store
-from quantlab.worker_weekly import FOLLOW, JOINT, MIX, START, Weekly, make_plan, week_dates
+from quantlab.worker_weekly import (
+    FOLLOW,
+    JOINT,
+    MIX,
+    START,
+    Weekly,
+    make_plan,
+    week_dates,
+    weekly_members,
+)
 
 
 class WeeklyPaperTest(unittest.TestCase):
@@ -84,6 +93,32 @@ class WeeklyPaperTest(unittest.TestCase):
             self.positions[order["symbol"]] += 1 if order["side"] == "buy" else -1
         self.orders.clear()
         self.worker.cycle(self.broker)
+
+    def test_weekly_and_adaptive_request_alpaca_share_classes_without_changing_sec_members(self):
+        config = self.folder / "members.json"
+        source = {"BF-B": START, "BRK-B": START, "AAPL": START}
+        config.write_text(json.dumps(source))
+        expected = {"BF.B": START, "BRK.B": START, "AAPL": START}
+        self.assertEqual(weekly_members(config), expected)
+        first = "2026-12-21"
+        weekly = self.worker.weekly
+        with patch("quantlab.worker_weekly.lookback", return_value=[START]), patch(
+            "quantlab.worker_weekly.prices", side_effect=ValueError("test cutoff")
+        ) as prices:
+            with self.assertRaisesRegex(ValueError, "test cutoff"):
+                weekly.prepare(self.broker, first, None)
+            self.assertEqual(prices.call_args.args[1], sorted([*expected, "SPY"]))
+        weekly.plan = {"entry": first, "picks": {}}
+        weekly.adaptive = True
+        with patch("quantlab.worker_adaptive.read_plan", return_value={}), patch(
+            "quantlab.worker_adaptive.prepare", return_value={"choice": "vote", "books": {"vote": ["BF.B"]}}
+        ) as prepare:
+            weekly.attach_adaptive(first, self.broker)
+            self.assertEqual(prepare.call_args.args[4], expected)
+        self.assertEqual(json.loads(config.read_text()), source)
+        config.write_text(json.dumps({**source, "BF.B": first}))
+        with self.assertRaisesRegex(ValueError, "Conflicting membership"):
+            weekly_members(config)
 
     def test_portfolio_limits_and_retired_staging(self):
         self.assertEqual(MAX_SIZING_EQUITY, 10_000)

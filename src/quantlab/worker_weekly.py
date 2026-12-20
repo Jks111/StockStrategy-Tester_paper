@@ -29,6 +29,17 @@ ENTRY_MINUTES = 5
 MAX_OPEN_MOVE = Decimal("0.01")
 
 
+def weekly_members(path):
+    """Keep the saved SEC membership intact. Alpaca uses dotted share classes."""
+    members = json.loads(path.read_text(encoding="utf8"))
+    for source, symbol in (("BF-B", "BF.B"), ("BRK-B", "BRK.B")):
+        if source in members:
+            if symbol in members and members[symbol] != members[source]:
+                raise ValueError(f"Conflicting membership dates for {symbol}")
+            members[symbol] = members.pop(source)
+    return members
+
+
 def weekly_limit(open_price):
     ceiling = open_price * (1 + MAX_OPEN_MOVE)
     tick = Decimal("0.01") if ceiling >= 1 else Decimal("0.0001")
@@ -140,7 +151,7 @@ class Weekly:
                     first,
                     broker,
                     now,
-                    json.loads(self.config.read_text(encoding="utf8")),
+                    weekly_members(self.config),
                     worker_adaptive.read_plan(folder, START),
                     float(SLOT),
                 )
@@ -184,7 +195,7 @@ class Weekly:
             return
         path = self.folder / f"{first}.json"
         if not path.exists():
-            members = json.loads(self.config.read_text(encoding="utf8"))
+            members = weekly_members(self.config)
             days = lookback(first)
             names = sorted([s for s, start in members.items() if start <= days[0]] + ["SPY"])
             px = prices(broker, names, days, now, "all")
