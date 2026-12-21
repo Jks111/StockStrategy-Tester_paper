@@ -26,16 +26,35 @@ def inputs(m):
     m.bidask = {}
     m.raw_open = {}
     idx = {day: i for i, day in enumerate(m.dates)}
+    digest, counts = load_books(m, frame, tape.CACHE)
+    for row in frame.itertuples():
+        m.events24[idx[row.day]].append((row, idx[row.exit]))
+    return dict(
+        raw=digest,
+        updates=dict(counts),
+        filings=(OUT / "filings.sha256").read_text(),
+        signals=SIGNALS,
+        purchases=tape.events.PURCHASES,
+        control=CONTROL,
+        prices=ref.weekly.PUBLIC,
+        sectors=ref.SECTORS,
+        weekly=ref.old.SOURCES,
+        iex=m.digest,
+        weekly_quotes=m.quote_digest,
+    )
+
+
+def load_books(m, frame, cache):
     h = hashlib.sha256()
-    for path in sorted(tape.CACHE.glob("opens-*.json")):
+    for path in sorted(cache.glob("opens-*.json")):
         raw = path.read_bytes()
         h.update(raw)
         for symbol, opens in json.loads(raw).items():
             for day, price in opens.items():
-                m.raw_open[day, symbol.replace(".", "-")] = price
+                m.raw_open.setdefault((day, symbol.replace(".", "-")), price)
     counts = defaultdict(int)
     for day, side, anchor, names in tape.jobs(frame):
-        raw = gzip.decompress((tape.CACHE / f"{day}-{side}.json.gz").read_bytes())
+        raw = gzip.decompress((cache / f"{day}-{side}.json.gz").read_bytes())
         h.update(raw)
         data = json.loads(raw)
         assert (day, side, anchor.isoformat(), names) == (
@@ -50,24 +69,10 @@ def inputs(m):
             if side == "sell":
                 # Series normally scales ask depth. Store displayed bid depth instead.
                 rows = [[t, b, a, az, bz] for t, b, a, bz, az in rows]
-            m.bidask[day, side, s] = ex.Series(rows, anchor, units)
+            m.bidask.setdefault((day, side, s), ex.Series(rows, anchor, units))
             counts[side] += len(rows)
-    for row in frame.itertuples():
-        m.events24[idx[row.day]].append((row, idx[row.exit]))
     print("SIP", dict(counts), h.hexdigest(), flush=True)
-    return dict(
-        raw=h.hexdigest(),
-        updates=dict(counts),
-        filings=(OUT / "filings.sha256").read_text(),
-        signals=SIGNALS,
-        purchases=tape.events.PURCHASES,
-        control=CONTROL,
-        prices=ref.weekly.PUBLIC,
-        sectors=ref.SECTORS,
-        weekly=ref.old.SOURCES,
-        iex=m.digest,
-        weekly_quotes=m.quote_digest,
-    )
+    return h.hexdigest(), dict(counts)
 
 
 def buy_eligibility(book, opening, case):
@@ -118,6 +123,9 @@ class Replay(prior.Replay):
         self.rules = "" if label == BASE else label
         self.audit = []
 
+    def candidates(self):
+        return ((row, j, 750) for row, j in self.m.events24[self.i] if row.rule in self.rules)
+
     def allocate(self):
         m, i = self.m, self.i
         if not self.rules or i not in m.events24:
@@ -131,9 +139,7 @@ class Replay(prior.Replay):
             occupied.add(self.pending[1])
         sectors = {self.sector(t.ticker) for t in self.live if t.arm == "rotation"}
         reserved = []
-        for row, j in m.events24[i]:
-            if row.rule not in self.rules:
-                continue
+        for row, j, target in self.candidates():
             s = row.symbol
             sec = self.sector(s)
             day = row.day
@@ -164,7 +170,8 @@ class Replay(prior.Replay):
             if not np.isfinite(m.opens[s][i]):
                 record["status"] = "missing_scale"
                 continue
-            if not shadow.book("rotation", s, 1, 750, j):
+            target = min(target, 3000 - shadow.used(ref.EXTRA))
+            if not shadow.book("rotation", s, 1, target, j):
                 record["status"] = "budget"
                 continue
             amount = shadow.live[-1].amount
@@ -224,13 +231,14 @@ def verify(summary):
     assert np.allclose(old.loc[new.index, fields], new[fields], rtol=0, atol=1e-6)
 
 
-def evaluate(m):
+def evaluate(m, *, labels=LABELS, replay=Replay, verify_control=verify, comparison=None):
+    base = labels[0]
     original = m.market18
     results, weekly, traces = [], {}, defaultdict(list)
     for case in sim.CASES:
         m.market18 = original | m.feed_checks.get(case, {})
-        for label in LABELS:
-            r = Replay(m, label, case)
+        for label in labels:
+            r = replay(m, label, case)
             daily, trades = r.run()
             trades["matched"] = 0.0
             orders = pd.DataFrame(r.logs)
@@ -240,10 +248,11 @@ def evaluate(m):
             assert len(new) == sum(x["side"] == "buy" and x["status"] == "filled" for x in r.audit)
             assert len(new) == sum(x["side"] == "sell" for x in r.audit)
             week = ex.prior.week_profit(daily)
-            if label == BASE:
+            if label == base:
                 benchmark = week
             if case == "base":
-                weekly["current" if label == BASE else label] = week
+                if label != comparison:
+                    weekly["current" if label == base else label] = week
                 for key, frame in (
                     ("orders", audit),
                     ("trades", trades),
@@ -268,8 +277,8 @@ def evaluate(m):
                 )
         print(case, "done", flush=True)
     summary = pd.DataFrame(results)
-    verify(summary)
-    screen = prior.parent.qualify(summary, sim.intervals(weekly), BASE)
+    verify_control(summary)
+    screen = prior.parent.qualify(summary, sim.intervals(weekly), base)
     return dict(
         summary=summary,
         screen=screen,
