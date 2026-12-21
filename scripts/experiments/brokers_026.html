@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuantLab · 026 · Comparing brokers</title>
+<style>
+*{box-sizing:border-box}body{background:#f1f4f3;color:#132f39;font:15px/1.5 system-ui;margin:auto;max-width:1220px;padding:3vw}
+h1{font-size:clamp(28px,4vw,47px);letter-spacing:-.05em;line-height:1;margin:14px 0}
+h2{font-size:18px;margin:0 0 12px}small,label{font-weight:700;color:#12695e;letter-spacing:.04em}
+p{color:#405760;max-width:90ch}section{border:1px solid #d5dfdf;background:white;border-radius:12px;margin:16px 0;padding:20px;overflow:auto}
+nav{display:flex;flex-wrap:wrap;gap:14px}select{display:block;max-width:100%;margin-top:5px;border:1px solid #b5c5c6;background:white;padding:10px;border-radius:7px;font:inherit;color:#132f39}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:10px 9px;border-bottom:1px solid #e1e9e9}
+th{font-size:13px;color:#395764}td:first-child,th:first-child{text-align:left;font-weight:650}tr:last-child td{border-bottom:0}
+.best{background:#ddf6e8;font-weight:700;color:#006349}.loss{color:#a53622}svg{display:block;min-width:650px;width:100%}#legend{display:flex;flex-wrap:wrap;gap:15px;font-weight:650}
+</style>
+<small>QUANTLAB &nbsp; / &nbsp; 026 &nbsp; / &nbsp; SIMULATION ONLY</small>
+<h1>Which broker fits the portfolio?</h1>
+<p>One $10,000 account per run · January 2, 2025 – December 11, 2026 · USD before tax. Annual results follow one continuous account. All dates were previously studied.</p>
+<nav><label>Portfolio<select id="portfolio"><option value="fixed">Paper-style baskets</option><option value="BD">Experimental earnings + insiders</option></select></label>
+<label>Scenario<select id="scenario"></select></label>
+<label>Period<select id="period"><option value="all">Both years</option><option>2025</option><option>2026</option></select></label></nav>
+<section><h2>Results · ranked by net profit</h2><div id="results"></div>
+<p>Green marks the highest profit, highest morning utilization and smallest closing drawdown. Morning and overnight use measure invested cost against $10,000.</p></section>
+<section><h2>Change in account value from the start of the selected period</h2><div id="legend"></div><svg id="plot" viewBox="0 0 1020 276" role="img" aria-label="Daily cumulative profit in US dollars"></svg></section>
+<section><h2>Modeled costs in dollars</h2><div id="fees"></div><p>Prices already reflect the bid/ask spread. Buffer is an extra execution allowance. FX includes transfer fees. Currency revaluation applies only in the EUR cash stress. A negative cost represents a gain.</p></section>
+<p>SPY purchases are excluded unless enabled in the scenario. Current retail schedules are applied to historical prices with dated SEC and FINRA changes. Assumes fractional availability at Alpaca and Trading 212 and whole shares elsewhere. USD primary eligibility at Trading 212 and individual account eligibility at Alpaca need confirmation. Recorded quotes cannot establish actual broker fills. See the accompanying report for all assumptions.</p>
+<script>
+const data=/*DATA*/{}, $=id=>document.getElementById(id);
+const names={base:"Standard costs and timing",slow:"Five seconds of latency",strict:"Stricter displayed liquidity",double:"Double execution buffer",pool:"Combine fixed-exit orders",spy:"Allow SPY purchases",sip:"Consolidated weekly asks",shared_data:"Existing data subscription",settled:"Withhold sale proceeds all day",offset:"Ten seconds later",no_buffer:"No extra execution buffer",miss:"Miss every fourth weekly entry",currency:"Revalue EUR cash daily",price_only:"Raw price returns",pool_double:"Combined orders · double buffer",pool_offset:"Combined orders · ten seconds later",pool_strict:"Combined orders · stricter depth",pool_slow:"Combined orders · five seconds latency"};
+const colors={Alpaca:"#037c6b",IBKR:"#bd4532",Tradier:"#6431ae","Trading212-USD":"#1457c2","Trading212-EUR":"#995c00"};
+for(const [id,title] of Object.entries(names)) $("scenario").add(new Option(title,id));
+const fmt=x=>x.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+function draw(){
+ const p=$("portfolio").value,c=$("scenario").value,y=$("period").value;
+ const rows=data.summary.filter(r=>r.case===c&&r.portfolio===p&&r.period===y).sort((a,b)=>b.net-a.net);
+ const paths=rows.map(r=>data.paths[p+c+r.broker]);
+ const start=y==='2026'?data.split:0,end=y==='2025'?data.split:data.dates.length;
+ const lines=paths.map(path=>[0,...path.slice(start,end).map(x=>x-(path[start-1]??10000))]);
+ const top=Math.max(...lines.flat()),low=Math.min(...lines.flat()),range=top-low||1;
+ const X=i=>90+910*i/(end-start),Y=x=>18+220*(top-x)/range;
+ let svg="";
+ for(let i=0;i<5;i++){
+  const n=low+range*i/4;
+  svg+='<path stroke="#d7e1e1" d="M88 '+Y(n)+' H1000"/><text x="78" text-anchor="end" y="'+(Y(n)+5)+'">'+Math.round(n).toLocaleString("en-US")+'</text>';
+ }
+ lines.forEach((v,i)=>{svg+='<polyline fill="none" stroke="'+colors[rows[i].broker]+'" stroke-width="2" points="'+v.map((x,j)=>X(j)+','+Y(x)).join(" ")+'"/>'});
+ $("plot").innerHTML=svg+'<text x="90" y="266">'+data.dates[start]+'</text><text x="1000" y="266" text-anchor="end">'+data.dates[end-1]+'</text>';
+ $("legend").innerHTML=rows.map(r=>'<span style="color:'+colors[r.broker]+'">'+r.broker+'</span>').join("");
+ const best={net:rows[0].net,utilization:Math.max(...rows.map(r=>r.utilization)),drawdown:Math.min(...rows.map(r=>r.drawdown))};
+ function table(id,fields){
+  $(id).innerHTML="<table><thead><tr>"+Object.values(fields).map(h=>"<th>"+h+"</th>").join("")+"</tr></thead><tbody>"+rows.map(r=>"<tr>"+Object.keys(fields).map(k=>{
+   const n=r[k],v=['broker','buys','buy_days','active','fallback'].includes(k)?n:fmt(n)+(['utilization','overnight'].includes(k)?'%':'');
+   return '<td class="'+(best[k]===n?'best':n<0?'loss':'')+'">'+v+'</td>'
+  }).join("")+"</tr>").join("")+"</tbody></table>";
+ }
+ rows.forEach(r=>{r.route=r.venue+r.commission;r.reg=r.sec+r.taf+r.reporting;r.convert=r.funding+r.fx});
+ table("results",{broker:"Account",net:"Net ($)",utilization:"Use",drawdown:"Drawdown ($)",overnight:"Overnight",buys:"Buys",buy_days:"Buy days",active:"Active days",fallback:"Exit proxies"});
+ table("fees",{broker:"Account",subscription:"Plans & data",route:"Trading",reg:"Regulatory",convert:"FX & transfers",friction:"Buffer",currency:"Revaluation",costs:"Total"});
+}
+document.querySelectorAll("select").forEach(s=>s.onchange=draw);draw();
+</script></html>
