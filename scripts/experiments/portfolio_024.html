@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuantLab · Event strategies</title>
+<style>
+*{box-sizing:border-box}
+body{max-width:1340px;margin:auto;padding:clamp(15px,3vw,44px);font:15px/1.5 system-ui,sans-serif;background:#f4f6f7;color:#183346}
+header{border-top:5px solid #006c69;padding-top:16px}
+h1{font-size:clamp(27px,4vw,46px);margin:8px 0;letter-spacing:-.04em;line-height:1.15}
+small{font-weight:bold;letter-spacing:.1em;color:#006c69}
+p{margin:8px 0;max-width:110ch;color:#425567}
+nav{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0}
+label{display:grid;font-size:13px;font-weight:650;gap:4px}
+select{font:inherit;padding:9px;color:#123046;background:white;border:1px solid #b1c2cb;border-radius:6px;max-width:100%}
+section,main{background:white;border:1px solid #d5dfe6;border-radius:10px}
+section{padding:16px;display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:15px}
+strong{font-variant-numeric:tabular-nums;display:block;font-size:clamp(19px,2.4vw,30px)}
+main{overflow:auto;max-height:62vh;margin:16px 0}
+table{width:100%;font-variant-numeric:tabular-nums;white-space:nowrap;border-collapse:collapse;font-size:14px}
+th,td{text-align:right;border-bottom:1px solid #e8edef;padding:10px}
+th{position:sticky;top:0;background:#18384b;color:white;z-index:2}
+th:first-child,td:first-child{text-align:left;font-weight:bold}
+tr{cursor:pointer}
+tr.active,tr:hover,tr:focus-visible{background:#e3f4f1}
+.bad{color:#ae3a21}.good{color:#006c69}
+td:nth-child(4){background:linear-gradient(to right,#16979324 var(--p),transparent var(--p))}
+@media(max-width:730px){section{grid-template-columns:1fr 1fr}table{font-size:13px}}
+</style></head>
+<body><header><small>QUANTLAB &nbsp; / &nbsp; STUDY 024 &nbsp; / &nbsp; SIMULATION ONLY</small>
+<h1>What did the event trades add?</h1>
+<p>January 2, 2025 – December 11, 2026 · $10,000 shared account · 31 combinations compared with hybrid pricing and dynamic discounts</p>
+</header>
+<nav>
+<label>Period<select id="period"><option value="all">Both years</option><option>2025</option><option>2026</option></select></label>
+<label>Execution test<select id="scenario"><option value="base">Standard costs</option><option value="double">Double costs</option><option value="strict">Stricter depth</option><option value="slow">Five-second latency</option><option value="offset">Poll ten seconds later</option><option value="sip_ask">Consolidated weekly asks</option></select></label>
+<label>Portfolio<select id="pick"></select></label>
+<label>Show<select id="show"><option value="all">All portfolios</option><option value="key">Single ideas and all five</option><option value="both">Better profit and use within risk limit</option></select></label>
+<label>Sort by<select id="sort"><option value="net">Highest net profit</option><option value="utilization">Highest use</option><option value="drawdown">Smallest drawdown</option></select></label>
+</nav>
+<div id="detail" aria-live="polite"></div>
+<p id="baseline"></p>
+<p><b>A</b> Earnings continuation &nbsp; <b>B</b> Sector peer &nbsp; <b>C</b> Insider cluster &nbsp; <b>D</b> Index removal &nbsp; <b>E</b> Overnight disclosure</p>
+<main><table>
+<thead><tr><th>Added rules</th><th>Total net</th><th>Change</th><th>Use</th><th>Drawdown</th><th>Event buys</th><th>All buys</th><th>Active days</th><th>Overnight</th><th>Costs</th></tr></thead>
+<tbody></tbody></table></main>
+<p>Select a row to compare it with the unchanged hybrid portfolio. Green indicates higher net and morning holdings at cost with daily closing drawdown no more than 10% above the reference in this view. The complete screen also checks both years, sensitivity to costs, dependence on one week and multiple testing.</p>
+<p>Event trades use historical consolidated asks and bids. Weekly exits retain the earlier model. Filing times, trading volume and relative price moves capture market reactions. They cannot establish analyst expectations, the identity of buyers or the cause of selling. Form 4 history ends in September 2026. All dates are exploratory.</p>
+<script>
+const data=/*DATA*/[];
+const $=s=>document.querySelector(s);
+const cash=v=>v.toLocaleString('en-US',{style:'currency',currency:'USD'});
+const pct=v=>v.toFixed(2)+'%';
+const names={hybrid:'Reference',A:'Earnings continuation',B:'Sector peer',C:'Insider cluster',D:'Index removal',E:'Overnight disclosure'};
+const title=k=>k==='hybrid'?names[k]:k.length===1?k+' · '+names[k]:k;
+for(const k of new Set(data.map(r=>r.label)))$('#pick').add(new Option(title(k),k));
+$('#pick').value='ABCDE';
+function render(){
+ const all=data.filter(r=>r.case===$('#scenario').value&&r.period===$('#period').value);
+ const base=all.find(r=>r.label==='hybrid'), sort=$('#sort').value;
+ const risk=r=>r.drawdown>1.1*base.drawdown;
+ const better=r=>!risk(r)&&r.net>base.net&&r.utilization>base.utilization;
+ const show=$('#show').value;
+ const rows=all.filter(r=>r===base||show==='all'||(show==='key'?(r.label.length===1||r.label==='ABCDE'):better(r))).sort((a,b)=>(sort==='drawdown'?1:-1)*(a[sort]-b[sort]));
+ const pick=all.find(r=>r.label===$('#pick').value);
+ $('#baseline').textContent='Reference · '+cash(base.net)+' net · '+pct(base.utilization)+' use · '+cash(base.drawdown)+' drawdown · '+cash(base.drawdown*1.1)+' risk limit';
+ $('#detail').innerHTML='<section>'+[['Portfolio net',cash(pick.net)],['Net change',cash(pick.delta)],['Average use',pct(pick.utilization)],['Drawdown',cash(pick.drawdown)]].map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join('')+'</section><p><b>'+title(pick.label)+'</b> · '+pick.event_trades+' event purchases · '+cash(pick.event_cost)+' event costs · '+cash(pick.no_best)+' change after removing the strongest incremental week · '+pick.fallback+' fallback exits</p>';
+ $('tbody').replaceChildren();
+ for(const r of rows){
+   const tr=$('tbody').insertRow();
+   tr.tabIndex=0;
+   if(r===pick)tr.className='active';
+   for(const v of [title(r.label),cash(r.net),cash(r.delta),pct(r.utilization),cash(r.drawdown),r.event_trades,r.entries,r.active,pct(r.overnight),cash(r.exit_costs_both_sides)])tr.insertCell().textContent=v;
+   tr.cells[3].style.setProperty('--p',pct(r.utilization));
+   if(better(r))tr.cells[0].className='good';
+   if(risk(r))tr.cells[4].className='bad';
+   tr.onclick=()=>{$('#pick').value=r.label;render()};
+   tr.onkeydown=e=>{if(e.key==='Enter'){tr.click();$('tr.active').focus()}};
+ }
+}
+document.querySelectorAll('select').forEach(el=>el.onchange=render);
+render();
+</script></body></html>
