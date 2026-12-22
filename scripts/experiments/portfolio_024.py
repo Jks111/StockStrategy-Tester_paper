@@ -44,7 +44,7 @@ def inputs(m):
     )
 
 
-def load_books(m, frame, cache):
+def load_books(m, frame, cache, jobs=tape.jobs):
     h = hashlib.sha256()
     for path in sorted(cache.glob("opens-*.json")):
         raw = path.read_bytes()
@@ -53,7 +53,7 @@ def load_books(m, frame, cache):
             for day, price in opens.items():
                 m.raw_open.setdefault((day, symbol.replace(".", "-")), price)
     counts = defaultdict(int)
-    for day, side, anchor, names in tape.jobs(frame):
+    for day, side, anchor, names in jobs(frame):
         raw = gzip.decompress((cache / f"{day}-{side}.json.gz").read_bytes())
         h.update(raw)
         data = json.loads(raw)

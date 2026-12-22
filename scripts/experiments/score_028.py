@@ -110,7 +110,8 @@ def audit(folder=None):
     np.testing.assert_allclose(final, t.groupby("label").net.sum() - 2456, atol=0.00001, rtol=0)
     event = fills[fills.arm == "rotation"]
     assert not event.duplicated(["label", "day", "symbol"]).any()
-    assert (event.fill >= event.send - 960 + 1).all() and (event.fill < 60).all()
+    assert (event.send >= event.deadline - 60).all()
+    assert (event.fill >= event.send - (event.deadline - 60) + 1).all() and (event.fill < 60).all()
     return dict(days=len(d), trades=len(t), orders=len(o))
 
 

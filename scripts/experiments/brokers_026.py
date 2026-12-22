@@ -327,9 +327,13 @@ class Replay:
             for k in indices:
                 self.log(plans[k].arm, s, "no_signal_or_pending")
 
-    def single(self, arm, s, goal, end, minute, exit_minute, limit=None):
+    def single(self, arm, s, goal, end, minute, exit_minute, limit=None, *, event_window="buy"):
         event = arm == "rotation"
-        book = self.m.bidask[self.day, "buy", s] if event else self.m.extra[self.day, minute, s][0]
+        book = (
+            self.m.bidask[self.day, event_window, s]
+            if event
+            else self.m.extra[self.day, minute, s][0]
+        )
         decision = minute * 60 + self.offset
         if limit is None:
             # Market orders in the old portfolio. Size the share-based requests
