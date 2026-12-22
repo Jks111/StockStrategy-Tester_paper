@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuantLab 029 · Event allocation</title>
+<style>
+*{box-sizing:border-box}body{max-width:1220px;margin:auto;padding:3vw;background:#f2f4f3;color:#193345;font:15px/1.48 system-ui;font-variant-numeric:tabular-nums}
+header,section{margin:0 0 16px;padding:22px;border-radius:12px;background:white;border:1px solid #dfe6e4}
+header{background:#122e41;color:white}header p{color:#d8e6e9}header small{color:#8edcca;font-weight:650;letter-spacing:.08em}
+h1{font-size:clamp(28px,4vw,48px);letter-spacing:-.04em;margin:8px 0}h2{font-size:20px;margin:0 0 8px}p{color:#415a67;max-width:95ch}
+nav,#switches,#cards{display:flex;flex-wrap:wrap;gap:12px}nav{margin:16px 0}select,button{background:white;color:#183346;border:1px solid #bdcdd4;font:inherit;cursor:pointer;padding:7px 10px;border-radius:6px}
+label,button{font-weight:600}select{display:block;margin-top:6px}#switches button[aria-pressed=true]{background:#006b5d;color:white;border-color:#006b5d}
+#cards div{flex:1;min-width:167px;padding:14px;background:#eff6f5;border-radius:8px}strong{font-size:24px;display:block}
+.plots{display:grid;grid-template-columns:1fr 1fr;gap:14px}.scroll{overflow:auto}svg{display:block;width:100%;min-width:440px;font-size:13px}
+article{min-width:0}table{width:100%;white-space:nowrap;border-collapse:collapse}
+th,td{text-align:right;border-bottom:1px solid #e0e7eb;padding:7px 10px}th:first-child,td:first-child{text-align:left}
+th{font-size:13px;color:#516574}tr.focus{background:#def4ef}td button{min-width:82px;padding:4px 8px}summary{cursor:pointer;font-weight:700}
+#legend{color:#006b5d;font-weight:650}#legend span{color:#925318;margin-left:20px}#legend i{font-weight:400;font-style:normal;color:#5a6c85;margin-left:20px}#scatter circle{cursor:pointer}
+@media(max-width:950px){.plots{grid-template-columns:1fr}}
+</style></head>
+<body>
+<header><small>QUANTLAB &nbsp; / &nbsp; STUDY 029 &nbsp; / &nbsp; SIMULATION ONLY</small>
+<h1>What did the extra capital earn?</h1>
+<p>Explore 31 combinations, earlier portfolios and sizing checks on a $10,000 account. Each path covers January 2, 2025 through December 11, 2026. Returns include modeled costs. All dates have been used in prior research.</p>
+</header>
+<section>
+<h2>Compare allocation rules</h2>
+<p>Start from 028 CD, the previous highest-profit combination. Switch individual rules on or off, or choose a portfolio in the table.</p>
+<div id="switches"></div>
+<nav>
+<label>Period<select id="period"><option value="all">Both years</option><option>2025</option><option value="2026">2026 to Dec 11</option></select></label>
+<label>Start clock<select id="clock"><option value="fixed">Fixed second</option><option value="random">Random daily delay</option></select></label>
+<label>Benchmark<select id="reference"></select></label>
+<label>Table order<select id="order"><option value="net">Highest profit</option><option value="use">Highest use</option><option value="sd">Lowest timing SD</option><option value="dd">Lowest drawdown</option></select></label>
+</nav>
+<div id="cards"></div><p id="legend"></p>
+<div class="plots">
+<article><h2>Profit by morning capital use</h2>
+<div class="scroll"><svg viewBox="0 0 520 275" id="scatter" role="img" aria-label="Median profit by morning investment percentage"></svg></div>
+<p>Higher means more profit. Farther right means more of the $10,000 was invested. Select a dot to see its timing results.</p></article>
+<article><h2>Profit by entry time</h2>
+<div class="scroll"><svg viewBox="0 0 520 275" id="timing" role="img" aria-label="Profit on matched entry schedules"></svg></div>
+<p id="interpretation"></p></article></div>
+<details><summary>What the rules do</summary>
+<p>A moves $500 between the event groups when recent returns and the earnings environment agree. B monitors only selected failed quote checks. C adjusts size using the stock's previous 20 daily returns. D offers up to $1,000 in spare weekly capacity to the stronger event group. E estimates entry quality with a separate model per group.</p>
+<p>The 028 CD reference allocates up to $2,000 to older rules and $1,000 to scheduled trades. Order targets are $1,000 and $500 respectively. Scheduled size halves in adverse conditions. Equal size uses $750 targets without separate caps. Raise older and Trim scheduled change one of those targets. Both sizes applies both changes without caps. Caps only adds caps to equal targets. All five sizing checks retain the defensive cut.</p>
+</details></section>
+<section>
+<h2>All comparisons</h2>
+<p>Profit, average morning use and maximum closing drawdown are medians. Timing SD measures variation in net profit across starts. Smaller values indicate less timing sensitivity. Wins compare the selected benchmark on the exact same schedule.</p>
+<div class="scroll"><table><thead><tr><th>Rule</th><th>Net profit</th><th>Use</th><th>Drawdown</th><th>Timing SD</th><th>Lowest net</th><th>Highest net</th><th>Wins</th></tr></thead><tbody id="results"></tbody></table></div>
+<p>Each fixed path starts at the same second each morning. The ten random paths vary the start daily. These paths share market history. Quotes do not guarantee fills. Intraday drawdowns could be larger.</p>
+</section>
+<script>
+const data=/*DATA*/{}, $=id=>document.getElementById(id);
+const title=k=>data.names[k]||k,flags={A:'Dynamic budgets',B:'Selective fallback',C:'Volatility sizing',D:'Weekly capacity',E:'Split forecasts'};
+const fmt=(x,k='net')=>k==='use'?x.toFixed(2)+'%':x.toLocaleString('en-US',{style:'currency',currency:'USD'});
+const variants=data.stats.filter(r=>r.period==='all').map(r=>r.label);
+$('reference').innerHTML=variants.map(k=>'<option value="'+k+'">'+title(k)+'</option>').join('');
+let selected='ABCDE';
+function axes(values){
+ const lo=Math.min(...values),hi=Math.max(...values),pad=(hi-lo||1)*.09;
+ const y=v=>234-210*(v-lo+pad)/(hi-lo+2*pad);
+ let svg='';
+ for(let i=0;i<5;i++){
+ const v=lo-pad+(hi-lo+2*pad)*i/4;
+ svg+='<path stroke="#d3dfe4" d="M92 '+y(v)+' H507"/><text fill="#425b67" text-anchor="end" x="85" y="'+(y(v)+4)+'">'+fmt(v)+'</text>';
+ }
+ return {svg,y};
+}
+function render(){
+ const period=$('period').value,clock=$('clock').value,ref=$('reference').value;
+ const fixed=clock==='fixed',key=fixed?'second':'trial',n=fixed?20:10;
+ const series=Object.fromEntries(variants.map(k=>[k,[]]));
+ data[clock].filter(r=>r.period===period).forEach(r=>series[r.label][r[key]]=r.net);
+ const base=series[ref],line=series[selected];
+ const records=Object.fromEntries(data.stats.filter(r=>r.period===period).map(r=>[r.label,r]));
+ const pick=(k,field)=>records[k][(fixed?'':'random_')+field];
+ const wins=k=>series[k].filter((v,i)=>v>base[i]+1e-6).length;
+ $('switches').innerHTML=Object.entries(flags).map(([k,v])=>'<button value="'+k+'" aria-pressed="'+selected.includes(k)+'">'+k+' · '+v+'</button>').join('');
+ $('cards').innerHTML=[['net','Median net'],['use','Morning use'],['dd','Closing drawdown'],['sd','Timing SD']].map(([k,v])=>'<div>'+v+'<strong>'+fmt(pick(selected,k),k)+'</strong>Ref. '+fmt(pick(ref,k),k)+'</div>').join('');
+ $('legend').innerHTML='● '+title(selected)+'<span>◆ '+title(ref)+'</span><i>● Other portfolios</i>';
+ const use=variants.map(k=>pick(k,'use')),min=Math.floor(Math.min(...use)),max=Math.ceil(Math.max(...use));
+ const pos=v=>100+396*(v-min)/(max-min);
+ const chart=axes(variants.map(k=>pick(k,'net')));
+ for(let i=0;i<5;i++){
+ const v=min+(max-min)*i/4;
+ chart.svg+='<text x="'+pos(v)+'" y="258" text-anchor="middle" fill="#425b67">'+v.toFixed(1)+'%</text>';
+ }
+ for(let k of [...variants.filter(v=>v!==selected&&v!==ref),ref,selected]){
+ const v=pick(k,'net'),u=pick(k,'use');
+ const marker=k===ref&&k!==selected?'<path d="M0 -9 L9 0 L0 9 L-9 0Z" fill="#a26220"/>':'<circle r="'+(k===selected?7:4.5)+'" fill="'+(k===selected?'#007363':'#899fb4')+'" stroke="white"/>';
+ chart.svg+='<g data-key="'+k+'" transform="translate('+pos(u)+' '+chart.y(v)+')"><title>'+title(k)+' · '+fmt(v)+' · '+fmt(u,'use')+'</title>'+marker+'</g>';
+ }
+ $('scatter').innerHTML=chart.svg;
+ const x=i=>100+396*i/(n-1),plot=axes([...line,...base]);
+ line.forEach((v,i)=>{if(!fixed||i%2===0||i===19)plot.svg+='<text x="'+x(i)+'" y="258" text-anchor="middle" fill="#425b67">'+(fixed?String(i).padStart(2,'0'):i+1)+'</text>';});
+ function draw(list,color,benchmark){
+ const points=list.map((v,i)=>x(i)+','+plot.y(v)).join(' ');
+ if(fixed)plot.svg+='<polyline stroke="'+color+'" stroke-dasharray="'+(benchmark?'6 5':'none')+'" stroke-width="2.5" fill="none" points="'+points+'"/>';
+ list.forEach((v,i)=>{
+ const tooltip='<title>'+title(benchmark?ref:selected)+' · '+fmt(v)+'</title>';
+ plot.svg+='<g transform="translate('+x(i)+' '+plot.y(v)+')" fill="'+color+'">'+(benchmark?'<path d="M0 -6 L6 0 L0 6 L-6 0Z">'+tooltip+'</path>':'<circle r="4">'+tooltip+'</circle>')+'</g>';
+ });
+ }
+ draw(base,'#a26220',true);draw(line,'#007363',false);$('timing').innerHTML=plot.svg;
+ $('interpretation').textContent=(fixed?'Seconds after 09:46 ET. Orders expire at 09:47. ':'Daily delays range from 0 to 19 seconds. ')+(selected===ref?'Showing the benchmark.':title(selected)+' earned more than '+title(ref)+' in '+wins(selected)+' of '+n+' paths.');
+ const by=$('order').value;
+ const order=[...variants].sort((a,b)=>(pick(a,by)-pick(b,by))*(['sd','dd'].includes(by)?1:-1));
+ $('results').innerHTML=order.map(k=>'<tr class="'+(k===selected?'focus':'')+'"><td><button value="'+k+'">'+title(k)+'</button></td>'+['net','use','dd','sd'].map(f=>'<td>'+fmt(pick(k,f),f)+'</td>').join('')+'<td>'+fmt(Math.min(...series[k]))+'</td><td>'+fmt(Math.max(...series[k]))+'</td><td>'+(k===ref?'—':wins(k)+'/'+n)+'</td></tr>').join('');
+}
+$('switches').onclick=e=>{
+ if(e.target.tagName!=='BUTTON')return;
+ const k=e.target.value;
+ selected=Object.keys(flags).filter(f=>selected.includes(f)!==(f===k)).join('')||'control';
+ render();
+};
+$('scatter').onclick=e=>{const dot=e.target.closest('[data-key]');if(dot){selected=dot.dataset.key;render();}};
+$('results').onclick=e=>{if(e.target.tagName==='BUTTON'){selected=e.target.value;render();$('period').focus();}};
+document.querySelectorAll('select').forEach(e=>e.onchange=render);render();
+</script></body></html>

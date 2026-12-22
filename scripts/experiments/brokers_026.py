@@ -107,7 +107,7 @@ class Lot:
     fees: float
 
 
-def maximum(arm, symbol, sector, target, lots, cash):
+def maximum(arm, symbol, sector, target, lots, cash, event_cap=3000):
     # Reserve the unfilled sleeves, including outstanding orders. No borrowing.
     def used(group):
         return sum(t.amount for t in lots if t.arm in group)
@@ -125,7 +125,7 @@ def maximum(arm, symbol, sector, target, lots, cash):
     if arm in EVENT:
         room = min(
             room,
-            3000 - used(EVENT),
+            event_cap - used(EVENT),
             2500 - sum(t.amount for t in lots if sector(t.ticker) == sector(symbol)),
         )
     if arm in ref.POOL:
@@ -156,6 +156,8 @@ def weekly_groups(plans, indices, sizes, pool):
 
 
 class Replay:
+    event_cap = 3000
+
     def __init__(self, m, broker, events, case):
         self.pool = case == "pool" or case.startswith("pool_")
         case = case.removeprefix("pool_")
@@ -232,7 +234,7 @@ class Replay:
         if s == "SPY" and self.case != "spy":
             row["status"] = "restricted"
             return None
-        room = maximum(arm, s, self.sector, target, self.shadow, self.available)
+        room = maximum(arm, s, self.sector, target, self.shadow, self.available, self.event_cap)
         # Allow for exit-independent charges before sizing. The implementation reserve
         # is deliberately conservative, even for quantity orders below their budget.
         room = min(room, ex.tick((self.available - 1301) / (1 + self.bp + self.b.exchange)))

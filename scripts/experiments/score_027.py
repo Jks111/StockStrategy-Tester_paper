@@ -26,9 +26,9 @@ def qualifies(row, control):
     )
 
 
-def score(paths, weeks):
+def score(paths, weeks, labels=sim.LABELS):
     assert not paths.duplicated(["label", "case", "period", "second"]).any()
-    assert len(paths) == len(sim.LABELS) * sum(map(len, sim.CASES.values())) * 3
+    assert len(paths) == len(labels) * sum(map(len, sim.CASES.values())) * 3
     normal = paths[paths.case == "base"].set_index(["label", "period"]).sort_index()
     weekly = weeks.drop(columns="case").set_index(["label", "second"]).sort_index()
     weights = resampling_weights(weekly.shape[1])
@@ -36,7 +36,7 @@ def score(paths, weeks):
     for period in ["2025", "2026", "all"]:
         ref = normal.loc["control", period].set_index("second").sort_index().net
         assert list(ref.index) == list(range(20))
-        for label in sim.LABELS:
+        for label in labels:
             frame = normal.loc[label, period].set_index("second").sort_index()
             assert frame.index.equals(ref.index)
             diff = frame.net - ref

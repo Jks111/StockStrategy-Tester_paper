@@ -12,16 +12,16 @@ import score_027 as prior
 old, OUT = study.old, study.OUT
 
 
-def paired_random(jitter):
+def paired_random(jitter, labels=old.LABELS):
     assert set(jitter.trial) == set(range(10))
-    assert set(jitter.label) == set(old.LABELS)
-    assert len(jitter) == len(old.LABELS) * 30
+    assert set(jitter.label) == set(labels)
+    assert len(jitter) == len(labels) * 30
     rows = []
     for period in ("2025", "2026", "all"):
         block = jitter[jitter.period == period]
         table = block.pivot(index="trial", columns="label", values="net")
         assert table.notna().all().all()
-        for label in old.LABELS:
+        for label in labels:
             group = block[block.label == label]
             delta = table[label] - table.control
             rows.append(
@@ -39,9 +39,11 @@ def paired_random(jitter):
     return pd.DataFrame(rows)
 
 
-def score(paths, weeks, jitter):
-    fixed, choice, passed = prior.score(paths, weeks)
-    summary = fixed.merge(paired_random(jitter), on=["period", "label"], validate="one_to_one")
+def score(paths, weeks, jitter, labels=old.LABELS):
+    fixed, choice, passed = prior.score(paths, weeks, labels)
+    summary = fixed.merge(
+        paired_random(jitter, labels), on=["period", "label"], validate="one_to_one"
+    )
     pooled = summary[summary.period == "all"].set_index("label")
     eligible = [
         k for k in passed if pooled.at[k, "random_wins"] >= 7 and pooled.at[k, "random_delta"] > 0
@@ -95,8 +97,11 @@ def comparisons(summary):
     return pd.DataFrame(rows)
 
 
-def audit():
-    d, t, o = [pd.read_csv(OUT / (name + ".csv")) for name in ("daily", "trades", "orders")]
+def audit(folder=None):
+    d, t, o = [
+        pd.read_csv((folder or OUT) / (name + ".csv"), low_memory=False)
+        for name in ("daily", "trades", "orders")
+    ]
     fills = o[o.status == "filled"]
     assert len(fills) == len(t) and (fills.price <= fills.limit + 1e-8).all()
     assert (d.cash >= 0).all() and (d.invested <= 8700.00001).all()
