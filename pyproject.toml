@@ -8,12 +8,12 @@ version = "0.1.0"
 description = "Local stock strategy research and paper replay"
 requires-python = ">=3.11"
 dependencies = [
-    "exchange-calendars==4.13.2",
+    "exchange-calendars==4.13.4",
     "numpy==2.4.6; python_version < '3.12'",
     "numpy==2.5.3; python_version >= '3.12'",
-    "pandas==3.0.6",
+    "pandas==3.1.2",
     "scikit-learn==1.9.1",
-    "tzdata==2026.4",
+    "tzdata==2026.6",
 ]
 
 [project.scripts]
