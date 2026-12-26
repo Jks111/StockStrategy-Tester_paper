@@ -109,6 +109,13 @@ class HttpTests(unittest.TestCase):
         with patch.object(self.server.basket, "command", side_effect=AssertionError), patch.object(
             self.server.basket, "broker", side_effect=AssertionError
         ):
+            shadow = "/api/paper-basket/ac-shadow"
+            with self.request(shadow) as response:
+                self.assertIn("calendar", json.load(response))
+            with self.assertRaises(urllib.error.HTTPError) as denied:
+                self.request(shadow, {"action": "start"}, headers)
+            self.assertEqual(denied.exception.code, 404)
+            denied.exception.close()
             for url in ("/weekly-observation.css", "/weekly-observation.js"):
                 with self.request(url) as response:
                     self.assertEqual(response.status, 200)

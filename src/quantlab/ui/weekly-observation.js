@@ -5,7 +5,7 @@ const weeklyObservation = (() => {
   const select = get('date'), toggle = get('toggle');
   const endpoint = 'paper-basket/weekly-observation';
   const dollars = cents => Number.isFinite(cents) ? usd.format(cents / 100) : '—';
-  const price = value => value ? usd.format(Number(value)) : '—';
+  const price = value => value != null ? usd.format(Number(value)) : '—';
   const reasons = {
     'pending elsewhere': 'Deferred by another order', budget: 'Insufficient room',
     'waiting 20s': 'Waiting for discount', 'waiting for close': 'No completed minute',
@@ -18,13 +18,52 @@ const weeklyObservation = (() => {
     const tr = get(target).insertRow();
     values.forEach(v => { tr.insertCell().textContent = v; });
   }
-  function metric(label, value) {
+  function metric(label, value, target = 'metrics') {
     const item = document.createElement('div');
     const caption = document.createElement('span'), number = document.createElement('strong');
     caption.textContent = label;
     number.textContent = value;
     item.append(caption, number);
-    get('metrics').append(item);
+    get(target).append(item);
+  }
+  let shadowRun = 0, shadowNext = 0, shadowKey;
+  async function shadow(force) {
+    if (!force && shadowKey === selected && Date.now() < shadowNext) return;
+    shadowNext = Date.now() + 30000;
+    shadowKey = selected;
+    const run = ++shadowRun;
+    try {
+      const data = await api('paper-basket/ac-shadow' + (selected ? '?day=' + encodeURIComponent(selected) : ''));
+      if (run !== shadowRun) return;
+      get('ac-state').textContent = data.message;
+      get('ac-calendar').textContent = data.calendar;
+      const c = data.comparison;
+      get('ac-content').hidden = !c;
+      if (!c) return;
+      get('ac-metrics').replaceChildren();
+      const use = cost => dollars(cost) + ' · ' + (cost / 10000).toFixed(1) + '%';
+      metric('Paper use', use(c.paper_cost), 'ac-metrics');
+      metric('Unboosted use', use(c.control_cost), 'ac-metrics');
+      metric('A + C use', use(c.gc_cost), 'ac-metrics');
+      metric('Matched entry savings', dollars(c.saving), 'ac-metrics');
+      const cal = c.calendar;
+      get('ac-summary').textContent = c.day + ' · Snapshot ' + c.observed.slice(11, 16) + ' UTC · ' + c.status +
+        ' · ' + (cal ? cal.source + ' (' + cal.rows.length + ')' : 'No valid schedule') +
+        ' · ' + (c.through ? 'Confidence seeded through ' + c.through : 'Cold start') +
+        ' · Weekly matches ' + c.matched + ' · Paper only ' + c.misses + ' · Shadow only ' + c.extra +
+        ' · Closed ' + c.closed + ' · Unpriced exits ' + c.missing + ' · Closed net ' + price(c.net);
+      get('ac-rows').replaceChildren();
+      for (const r of c.rows) {
+        row('ac-rows', [r.day || '—', r.symbol, basket?.weekly?.names?.[r.arm] || r.arm,
+          r.votes ?? '—', r.score ? r.score.factor + '× (' + r.score.n + ')' : '—', dollars(r.target),
+          dollars(r.spent), price(r.avg), price(r.paper.avg), r.status, price(r.net)]);
+      }
+    } catch {
+      if (run !== shadowRun) return;
+      get('ac-state').textContent = 'Shadow comparison unavailable. Retrying…';
+      get('ac-calendar').textContent = '';
+      get('ac-content').hidden = true;
+    }
   }
   function render(data) {
     enabled = data.enabled;
@@ -72,6 +111,7 @@ const weeklyObservation = (() => {
   }
   async function refresh(b, force = false) {
     basket = b;
+    void shadow(force);
     if (busy && !force) return;
     const run = ++serial;
     busy = true;

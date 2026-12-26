@@ -272,6 +272,23 @@
   </div>
  </div>
  <p id="wo-state" role="status" class="wr-note">Waiting for observation status…</p>
+ <section aria-labelledby="wo-ac-title">
+  <h3 id="wo-ac-title">A(2.5×) + C · Shadow portfolio</h3>
+  <p class="wr-note" id="wo-ac-state">Waiting for the first observation…</p>
+  <p class="wr-note" id="wo-ac-calendar"></p>
+  <div id="wo-ac-content" hidden>
+   <div class="wr-metrics" id="wo-ac-metrics"></div>
+   <p class="wr-note" id="wo-ac-summary"></p>
+   <details>
+    <summary>Shadow decisions and paper fills</summary>
+    <div class="wr-stock-wrap"><table aria-label="Shadow decisions">
+     <thead><tr><th>Session</th><th>Stock</th><th>Strategy</th><th>Votes</th><th>Confidence</th><th>Target</th><th>Shadow cost</th><th>Shadow fill</th><th>Paper fill</th><th>Outcome</th><th>Closed net</th></tr></thead>
+     <tbody id="wo-ac-rows"></tbody>
+    </table></div>
+    <p class="wr-note">Delayed simulation after 10:04 New York. Usage includes the same non-weekly paper holdings at recorded cost. Matched savings cover common shares only. Closed net covers shadow trades with exit bids and modeled direct costs. It excludes subscriptions, funding, dividends and tax. Pausing weekly observation pauses this comparison too.</p>
+   </details>
+  </div>
+ </section>
  <div id="wo-content" hidden>
   <div class="wr-metrics" id="wo-metrics"></div>
   <div class="wr-stock-wrap"><table aria-label="Weekly policy comparison">

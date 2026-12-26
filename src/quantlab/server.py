@@ -13,6 +13,7 @@ from threading import Lock, Thread
 from time import monotonic
 from urllib.parse import parse_qs, urlparse
 
+from .ac_watch import ACWatch
 from .company_network import network
 from .data.audit import audit
 from .data.providers import (
@@ -107,6 +108,8 @@ class LocalServer(ThreadingHTTPServer):
             self.basket.stop.set()
         if hasattr(self, "weekly_watch"):
             self.weekly_watch.stop.set()
+        if hasattr(self, "ac_watch"):
+            self.ac_watch.stop.set()
 
     def worker_command(self, worker, body):
         with self.control_lock:
@@ -302,6 +305,9 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
                     self.send(activity(self.server.basket, q.get("cursor", [None])[0]))
                 elif path == "/api/paper-basket/weekly-observation":
                     self.send(self.server.weekly_watch.view(
+                        self.server.basket.account_id, q.get("day", [None])[0]))
+                elif path == "/api/paper-basket/ac-shadow":
+                    self.send(self.server.ac_watch.view(
                         self.server.basket.account_id, q.get("day", [None])[0]))
                 elif path == "/api/paper-basket/budget-preview":
                     account = self.server.basket.broker().get("/account")
@@ -712,6 +718,16 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
         server.basket = PaperBasket(store)
         server.weekly_watch = WeeklyWatch(store, server.basket.observation_context)
         server.weekly_watch.start()
+
+        def observed_account():
+            if server.weekly_watch.enabled:
+                context = server.basket.observation_context()
+                if context:
+                    return context[0]
+            return None
+
+        server.ac_watch = ACWatch(store, observed_account)
+        server.ac_watch.start()
         enroll_dataroma(store)
         instance.publish(server.server_port)
     except BaseException:
