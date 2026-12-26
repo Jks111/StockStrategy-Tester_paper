@@ -107,15 +107,17 @@ class Lot:
     fees: float
 
 
-def maximum(arm, symbol, sector, target, lots, cash, event_cap=3000):
+def maximum(
+    arm, symbol, sector, target, lots, cash, event_cap=3000, *, order_cap=1000, ticker_cap=2000
+):
     # Reserve the unfilled sleeves, including outstanding orders. No borrowing.
     def used(group):
         return sum(t.amount for t in lots if t.arm in group)
 
     held = sum(t.amount for t in lots if t.ticker == symbol)
-    room = min(target, 2000 - held, 8700 - sum(t.amount for t in lots), cash - 1300)
+    room = min(target, ticker_cap - held, 8700 - sum(t.amount for t in lots), cash - 1300)
     if arm != "basket":
-        room = min(1000, room)
+        room = min(order_cap, room)
     if arm in WEEK | EVENT:
         room = min(
             room,
@@ -218,7 +220,7 @@ class Replay:
         self.shadow = self.live.copy()
         self.available = self.cash - self.unsettled
 
-    def reserve(self, arm, s, target, limit, decision, deadline, market=False):
+    def reserve(self, arm, s, target, limit, decision, deadline, market=False, **limits):
         row = self.log(
             arm,
             s,
@@ -234,7 +236,9 @@ class Replay:
         if s == "SPY" and self.case != "spy":
             row["status"] = "restricted"
             return None
-        room = maximum(arm, s, self.sector, target, self.shadow, self.available, self.event_cap)
+        room = maximum(
+            arm, s, self.sector, target, self.shadow, self.available, self.event_cap, **limits
+        )
         # Allow for exit-independent charges before sizing. The implementation reserve
         # is deliberately conservative, even for quantity orders below their budget.
         room = min(room, ex.tick((self.available - 1301) / (1 + self.bp + self.b.exchange)))

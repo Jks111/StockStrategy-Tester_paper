@@ -116,6 +116,11 @@ class Replay(prev.Replay):
                     self.sectors.add(self.sector(t.ticker))
         self.event_cap = 3000 + self.used[2]
 
+    def event_goal(self, s, g, initial):
+        if "D" in self.flags and s in self.m.confirmed[self.i]:
+            return min(1000, initial * 1.5)
+        return initial
+
     def submit(self, r, j, g, sec, limit, mode):
         s = r.symbol
         sector = self.sector(s)
@@ -124,10 +129,8 @@ class Replay(prev.Replay):
             return "skip"
         if not reserve and (sector in self.sectors or len(self.sectors) >= 4):
             return "skip"
-        goal = 1000 if reserve else prev.target("D", g, self.env, 1, self.winner)
-        initial = goal
-        if "D" in self.flags and s in self.m.confirmed[self.i]:
-            goal = min(1000, goal * 1.5)
+        initial = 1000 if reserve else prev.target("D", g, self.env, 1, self.winner)
+        goal = self.event_goal(s, g, initial)
         amount = base.ex.tick(max(0, min(goal, self.caps[g] - self.used[g])))
         self.offset = sec
         late = mode in ("refresh", "alternate", "reserve")

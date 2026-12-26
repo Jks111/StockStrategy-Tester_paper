@@ -36,7 +36,10 @@ def exposure(m, d, t, o):
     # Start with previous close holdings. Integrate changes to cost basis over each session.
     # Weekly entries are timed from the open. Other fills refer to their one-minute window.
     filled = o[o.status == "filled"]
-    seconds = np.where(filled.arm.isin(base.WEEK), 0, filled.deadline - 60) + filled.fill
+    seconds = (
+        np.where(filled.arm.isin(base.WEEK) & filled.deadline.eq(300), 0, filled.deadline - 60)
+        + filled.fill
+    )
     entries = (filled.amount * seconds).groupby(filled.day).sum()
     exits = (t.amount * (60 * t.exit_min + t.second.fillna(60))).groupby(t.exit).sum()
     elapsed = exits.reindex(d.index, fill_value=0) - entries.reindex(d.index, fill_value=0)
@@ -77,9 +80,9 @@ def evaluate(m, label, case, schedule):
     return records, d, t, o, ledger
 
 
-def save(name, frame, hashes):
+def save(name, frame, hashes, folder=OUT):
     raw = frame.to_csv(index=False, lineterminator="\n", float_format="%.10f").encode()
-    old.signals.events.store(OUT / (name + ".csv"), raw)
+    old.signals.events.store(folder / (name + ".csv"), raw)
     hashes["results"][name] = hashlib.sha256(raw).hexdigest()
 
 
@@ -94,6 +97,11 @@ def run():
     sim.prev.prepare(m)
     scores = sim.prepare(m, hashes)
     save("history", scores, hashes)
+    collect(m, hashes, sim.LABELS, OUT, evaluate, verify)
+
+
+def collect(m, hashes, labels, folder, evaluate, verify):
+    """Run the same paired schedules and replay checks for related offline studies."""
     periods = pd.to_datetime(m.dates).to_period("W-FRI").end_time.strftime("%Y-%m-%d")
     paths, jitter, weeks, events = [], [], [], []
     weighted = []
@@ -104,7 +112,7 @@ def run():
         patch.object(base.weights, "signal", lru_cache(maxsize=20000)(base.weights.signal)),
     ):
         for case, sec, schedule in prior.schedules(len(m.dates)):
-            for label in sim.LABELS:
+            for label in labels:
                 rows, d, t, o, ledger = evaluate(
                     m, label, "base" if case == "random" else case, schedule
                 )
@@ -128,7 +136,7 @@ def run():
             print(case, sec, (len(paths) + len(jitter)) // 3, flush=True)
     paths, jitter = pd.DataFrame(paths), pd.DataFrame(jitter)
     for name, frames in logs.items():
-        save(name, pd.concat(frames), hashes)
+        save(name, pd.concat(frames), hashes, folder)
     for name, frame in dict(
         paths=paths,
         weeks=pd.DataFrame(weeks),
@@ -136,19 +144,19 @@ def run():
         weighted=pd.DataFrame(weighted),
         events=pd.DataFrame(events),
     ).items():
-        save(name, frame, hashes)
+        save(name, frame, hashes, folder)
     verify(paths, jitter)
     m.lookup29 = sim.prev.finder(m).__wrapped__
     repeats = []
-    for label in sim.LABELS:
+    for label in labels:
         rows, *_ = evaluate(m, label, "base", [10] * len(m.dates))
         repeats.extend(dict(label=label, **row) for row in rows)
     expected = paths[(paths.case == "base") & (paths.second == 10)].drop(columns=["case", "second"])
     pd.testing.assert_frame_equal(
         pd.DataFrame(repeats), expected.reset_index(drop=True), check_exact=True
     )
-    save("repeats", pd.DataFrame(repeats), hashes)
-    old.signals.events.store(OUT / "manifest.json", json.dumps(hashes, indent=2).encode())
+    save("repeats", pd.DataFrame(repeats), hashes, folder)
+    old.signals.events.store(folder / "manifest.json", json.dumps(hashes, indent=2).encode())
     print("All controls and second 10 verified", hashes["results"], flush=True)
 
 

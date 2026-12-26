@@ -26,7 +26,7 @@ def qualifies(row, control):
     )
 
 
-def score(paths, weeks, labels=sim.LABELS):
+def score(paths, weeks, labels=sim.LABELS, variants=sim.VARIANTS):
     assert not paths.duplicated(["label", "case", "period", "second"]).any()
     assert len(paths) == len(labels) * sum(map(len, sim.CASES.values())) * 3
     normal = paths[paths.case == "base"].set_index(["label", "period"]).sort_index()
@@ -67,7 +67,7 @@ def score(paths, weeks, labels=sim.LABELS):
                 matrix = weekly.loc[label] - weekly.loc["control"]
                 np.testing.assert_allclose(matrix.sum(axis=1), diff, atol=2e-6, rtol=0)
                 mean = matrix.mean().to_numpy()
-                row["lower"] = np.quantile(weights @ mean, 0.05 / len(sim.VARIANTS))
+                row["lower"] = np.quantile(weights @ mean, 0.05 / len(variants))
                 row["without_best"] = (diff - matrix.max(axis=1)).median()
                 row["without_common_best"] = (diff - matrix.iloc[:, mean.argmax()]).median()
                 for case, starts in sim.CASES.items():
@@ -80,12 +80,12 @@ def score(paths, weeks, labels=sim.LABELS):
                     row[case] = (table[label] - table.control).median()
             rows.append(row)
     result = pd.DataFrame(rows)
-    chosen = result[(result.period == "2025") & result.passes & result.label.isin(sim.VARIANTS)]
+    chosen = result[(result.period == "2025") & result.passes & result.label.isin(variants)]
     choice = chosen.sort_values("net", ascending=False).label.iloc[0] if len(chosen) else "control"
     checks = result.groupby("label").passes.all()
     pooled = result[result.period == "all"].set_index("label")
     robust = (pooled[["lower", "without_best", "slow", "strict", "double"]] > 0).all(axis=1)
-    return result, choice, [k for k in sim.VARIANTS if checks[k] and robust[k]]
+    return result, choice, [k for k in variants if checks[k] and robust[k]]
 
 
 def run():

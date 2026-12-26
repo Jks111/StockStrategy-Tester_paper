@@ -12,7 +12,7 @@ sim, OUT = run30.sim, run30.OUT
 NAMES = {"control": "029 D capped", "cd": "028 CD", "uncapped": "029 D"}
 
 
-def decide(summary):
+def decide(summary, variants=sim.old.VARIANTS):
     ref = summary[summary.label == "control"].set_index("period")
     summary["passes"] = (
         (summary.net > summary.period.map(ref.net))
@@ -21,7 +21,7 @@ def decide(summary):
         & (summary.wins >= 15)
         & (summary.random_wins >= 7)
     )
-    candidates = summary[summary.label.isin(sim.old.VARIANTS)]
+    candidates = summary[summary.label.isin(variants)]
     winners = candidates[(candidates.period == "2025") & candidates.passes].sort_values(
         "net", ascending=False
     )
@@ -85,8 +85,8 @@ def reserve_effect(paths, contributions):
     return pd.DataFrame(rows)
 
 
-def report(summary, paths, jitter, decision):
-    data = dict(decision=decision, names=NAMES)
+def report(summary, paths, jitter, decision, *, names=NAMES, folder=OUT, source=__file__):
+    data = dict(decision=decision, names=names)
     for name, df in (
         ("stats", summary),
         ("fixed", paths[paths.case == "base"]),
@@ -104,9 +104,9 @@ def report(summary, paths, jitter, decision):
                 ]
             ]
         data[name] = json.loads(df.to_json(orient="records", double_precision=6))
-    template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
+    template = Path(source).with_suffix(".html").read_text(encoding="utf-8")
     payload = json.dumps(data, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
-    (OUT / "report.html").write_text(template.replace("/*DATA*/{}", payload), encoding="utf-8")
+    (folder / "report.html").write_text(template.replace("/*DATA*/{}", payload), encoding="utf-8")
 
 
 def run():
