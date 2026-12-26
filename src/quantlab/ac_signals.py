@@ -3,7 +3,6 @@
 import csv
 import hashlib
 import json
-import re
 from collections import defaultdict
 from datetime import date, timedelta
 from statistics import median
@@ -11,7 +10,7 @@ from statistics import median
 import pandas as pd
 
 from .ac_calendar import cutoff
-from .domain import instant
+from .strategies.insiders import screened_purchases
 from .worker_weekly import week_dates, weekly_members
 
 
@@ -41,34 +40,14 @@ def universe(root):
 
 def insider_votes(root, day, days):
     values = defaultdict(float)
-    seen = set()
     today = date.fromisoformat(day)
-    for r in lines(root / "portfolio-insiders/transactions.jsonl"):
-        if r["event_type"] != "insider_purchase" or r["source_id"] in seen:
-            continue
+    rows = lines(root / "portfolio-insiders/transactions.jsonl")
+    for r, offset in screened_purchases(rows, cutoff(day)):
         filed = date.fromisoformat(r["filed"])
-        if not today - timedelta(days=120) <= filed < today:
+        if offset or not today - timedelta(days=120) <= filed < today:
             continue
         info = r["source_record"]
         owners = info["reporting_owners"]
-        security = info["security"].lower()
-        if (
-            len(owners) != 1
-            or not {"officer", "director"}.intersection(owners[0]["roles"])
-            or info["form"] != "4"
-            or info["ownership"] != "D"
-            or info["transaction_code"] != "P"
-            or info["filing_indicates_10b5_1_plan"] is not False
-            or str(info["equity_swap"]).lower() not in ("0", "false")
-            or not re.search("common|ordinary", security)
-            or re.search("preferred|option|warrant|unit|phantom", security)
-            or info["transaction_date"] > r["filed"]
-            or not instant(info["accepted_at_utc"])
-            <= instant(r["first_observed_at_utc"])
-            <= cutoff(day)
-        ):
-            continue
-        seen.add(r["source_id"])
         key = (r["ticker"].replace("-", "."), filed, owners[0]["name"], info["accession"])
         values[key] += float(info["reported_value_usd"])
     by_symbol = defaultdict(list)

@@ -1816,12 +1816,57 @@ function updateWorkerControls() {
   $('#basket-stop').disabled = workerCommandBusy || !running || workerOverview.stopping;
 }
 
+let recoveryHealthNext = 0, recoveryHealthLoading = false;
+async function recoveryHealth() {
+  if (recoveryHealthLoading || Date.now() < recoveryHealthNext) return;
+  recoveryHealthLoading = true;
+  recoveryHealthNext = Date.now() + 30000;
+  const warnings = $('#recovery-warnings');
+  const warn = message => {
+    const p = document.createElement('p');
+    p.textContent = message;
+    warnings.append(p);
+  };
+  try {
+    const data = await api('paper-basket/insider-health');
+    const last = data.success, scan = data.latest;
+    const errors = Object.entries(scan?.errors || {});
+    warnings.replaceChildren();
+    $('#recovery-success').textContent = last ?
+      workerTime(last.completed) + (last.legacy ? ' (start)' : '') : 'No successful scan recorded';
+    $('#recovery-coverage').textContent = scan ? scan.covered + ' / ' + scan.total + ' symbols' : 'No scan recorded';
+    $('#recovery-errors').textContent = scan ? (scan.issue ? 'Scan failed' : String(errors.length)) : '—';
+    if (data.configured === false) warn('Check SEC_USER_AGENT in the local .env file.');
+    if (data.scan_issue) warn(data.scan_issue);
+    if (data.window_issue) warn(data.window_issue);
+    if (scan?.issue || errors.length) {
+      const details = errors.slice(0, 6).map(([ticker, reason]) => ticker + ' (' + reason + ')');
+      if (errors.length > 6) details.push('and ' + (errors.length - 6) + ' more');
+      warn('Latest scan · ' + workerTime(scan.completed) + ' Helsinki · ' + (scan.issue || details.join(', ')));
+    }
+    for (const missed of data.missed || []) {
+      const reason = missed.first_check ? 'First recorded check after 09:31 New York was ' +
+        workerTime(missed.first_check) + ' Helsinki.' : 'No worker check recorded during the entry window.';
+      warn('Missed insider window · ' + missed.day + ' · ' + missed.ticker + ' · ' +
+        workerName(missed.strategy) + ' · Cutoff ' + workerTime(missed.cutoff) + ' Helsinki. ' + reason +
+        ' No buy order recorded.');
+    }
+  } catch {
+    for (const id of ['success', 'coverage', 'errors']) $('#recovery-' + id).textContent = '—';
+    warnings.replaceChildren();
+    warn('SEC scan and missed window history unavailable. Retrying…');
+  } finally {
+    recoveryHealthLoading = false;
+  }
+}
+
 function renderRecovery(b) {
   const box = $('#recovery-panel'), x = b.insiders;
   if (!box) return;
   box.hidden = !x?.enabled;
   if (box.hidden) return;
   const plan = x.plan || {}, positions = Object.values(x.positions || {});
+  void recoveryHealth();
   const cost = positions.reduce((v, p) => v + p.cost, 0);
   const free = Math.max(0, Math.min(x.cap - cost, b.account?.available ?? x.cap));
   $('#recovery-stamp').textContent = x.scanning ? 'Checking SEC filings' :

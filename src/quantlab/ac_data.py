@@ -8,7 +8,7 @@ from math import isfinite
 
 from .ac_calendar import cutoff, read
 from .calendars import schedule, sessions
-from .data.providers import NY, credentials
+from .data.providers import NY, credentials, sec_contact_ready
 from .domain import instant
 from .weekly_watch import MarketData, encode, fingerprint, normalize, write
 
@@ -57,7 +57,7 @@ class Sources:
 
     def filings(self, day, info, days):
         agent = credentials().get("SEC_USER_AGENT", "")
-        if "@" not in agent or "example.com" in agent or self.clock() < cutoff(day):
+        if not sec_contact_ready(agent) or self.clock() < cutoff(day):
             raise ValueError("SEC unavailable")
         result = defaultdict(dict)
         for cik in sorted({v[1] for v in info.values() if v[1] and v[2] != "other"}):

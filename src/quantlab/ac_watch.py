@@ -14,7 +14,7 @@ from threading import Event, Thread
 from . import ac_calendar, ac_data, ac_signals
 from . import ac_model as model
 from .calendars import schedule, sessions
-from .data.providers import NY, credentials
+from .data.providers import NY, credentials, sec_contact_ready
 from .domain import instant
 from .strategies.weekly_peers import JOINT, broken
 from .weekly_trial import cents
@@ -396,7 +396,7 @@ class ACWatch:
             cal = None
         record["calendar"] = cal
         agent = credentials().get("SEC_USER_AGENT", "")
-        if "@" not in agent or "example.com" in agent:
+        if not sec_contact_ready(agent):
             record.update(
                 status="Weekly only · SEC_USER_AGENT needs a valid contact for event signals",
                 finished=True,

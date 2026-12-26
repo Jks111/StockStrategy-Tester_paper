@@ -312,6 +312,12 @@
 </section>
 <section id="recovery-panel" class="worker-daily" aria-labelledby="recovery-heading" hidden>
   <div class="section-title"><h2 id="recovery-heading">Insider recovery</h2><strong id="recovery-stamp"></strong></div>
+  <div id="recovery-health" role="status">
+   <div><span>Last successful SEC scan · Helsinki</span><strong id="recovery-success">Checking…</strong></div>
+   <div><span>Latest coverage</span><strong id="recovery-coverage">—</strong></div>
+   <div><span>Collection errors</span><strong id="recovery-errors">—</strong></div>
+  </div>
+  <div id="recovery-warnings" role="alert"></div>
   <p id="recovery-state" role="status"></p>
   <div id="recovery-positions"></div>
   <div class="recovery-scroll"><table><thead><tr><th>Stock</th><th>Filed</th><th>Purchase</th><th>vs SPY · 20 days</th><th>Weak metrics</th><th>Decision</th></tr></thead><tbody id="recovery-events"></tbody></table></div>

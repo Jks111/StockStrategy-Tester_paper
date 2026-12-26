@@ -13,6 +13,7 @@ from threading import Lock, Thread
 from time import monotonic
 from urllib.parse import parse_qs, urlparse
 
+from . import insider_health
 from .ac_watch import ACWatch
 from .company_network import network
 from .data.audit import audit
@@ -25,6 +26,7 @@ from .data.providers import (
     parse_csv,
     parse_insider_csv,
     request_json,
+    sec_contact_ready,
 )
 from .data.synthetic import build_sample
 from .data.trading212_demo import snapshot as demo_snapshot
@@ -254,10 +256,7 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
                                     env.get("TRADING212_DEMO_API_KEY")
                                     and env.get("TRADING212_DEMO_API_SECRET")
                                 ),
-                                "sec": bool(
-                                    env.get("SEC_USER_AGENT")
-                                    and "example.com" not in env.get("SEC_USER_AGENT", "")
-                                ),
+                                "sec": sec_contact_ready(env.get("SEC_USER_AGENT")),
                             },
                             "version": "0.1.0",
                         }
@@ -309,6 +308,8 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
                 elif path == "/api/paper-basket/ac-shadow":
                     self.send(self.server.ac_watch.view(
                         self.server.basket.account_id, q.get("day", [None])[0]))
+                elif path == "/api/paper-basket/insider-health":
+                    self.send(insider_health.view(store, self.server.basket.account_id))
                 elif path == "/api/paper-basket/budget-preview":
                     account = self.server.basket.broker().get("/account")
                     self.send({key: float(account[key]) for key in ("equity", "cash")})

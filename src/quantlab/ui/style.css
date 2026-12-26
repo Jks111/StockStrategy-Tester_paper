@@ -1288,6 +1288,11 @@ dialog::backdrop {
   }
 }
 #recovery-panel[hidden] {display:none}
+#recovery-health {display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:12px 0}
+#recovery-health div {display:grid;gap:6px;border:1px solid var(--line);border-radius:8px;padding:12px;font-variant-numeric:tabular-nums}
+#recovery-health span {color:var(--muted);font-size:13px}
+#recovery-warnings:not(:empty) {color:var(--down);padding:4px 12px;border-left:3px solid currentColor;overflow-wrap:anywhere}
+#recovery-warnings p {margin:6px 0}
 #recovery-positions:not(:empty) {padding:8px 0 14px}
 .recovery-scroll {overflow:auto}
 #recovery-panel table {width:100%; white-space:nowrap}

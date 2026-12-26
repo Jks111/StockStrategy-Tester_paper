@@ -2,6 +2,7 @@ import csv
 import io
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -29,6 +30,15 @@ def credentials():
                 k, v = line.split("=", 1)
                 values.setdefault(k.strip(), v.strip().strip('"').strip("'"))
     return values
+
+
+def sec_contact_ready(agent):
+    """Keep the contact private. Return only whether it can identify an SEC request."""
+    return bool(
+        agent and agent.isascii() and agent.isprintable()
+        and "example.com" not in agent.lower()
+        and re.search(r"[^\s@<>]+@[^\s@<>]+\.[a-zA-Z]{2,}", agent)
+    )
 
 
 class ProviderRequestError(PublicError):
@@ -306,7 +316,7 @@ def parse_form4(xml, accession, accepted_at, source="SEC EDGAR"):
 def fetch_form4(cik, limit=10):
     env = credentials()
     agent = env.get("SEC_USER_AGENT", "")
-    if "@" not in agent or "example.com" in agent:
+    if not sec_contact_ready(agent):
         raise PublicError("Set SEC_USER_AGENT to your name and contact email in .env")
     cik = str(int(cik)).zfill(10)
     headers = {"User-Agent": agent, "Accept-Encoding": "identity"}

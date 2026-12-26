@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import re
 import sys
 import time
 from collections import defaultdict
@@ -21,7 +20,7 @@ from insider_facts_010 import read_url
 
 from quantlab.calendars import sessions
 from quantlab.data.providers import Alpaca, credentials
-from quantlab.strategies.insiders import PULLBACK, RECOVERY
+from quantlab.strategies.insiders import OFFSET, PULLBACK, RECOVERY, screened_purchases
 
 OUT = feed.OUTPUT
 
@@ -35,38 +34,30 @@ def read(name):
     )
 
 
-def purchase(row):
-    x = row["source_record"]
-    owners = x["reporting_owners"]
-    if x["form"] != "4" or x["transaction_code"] != "P" or x["ownership"] != "D":
-        return False
-    if len(owners) != 1 or not {"officer", "director"}.intersection(owners[0]["roles"]):
-        return False
-    if x["filing_indicates_10b5_1_plan"] is not False or x.get("equity_swap") not in ("0", "false"):
-        return False
-    if not re.search("common|ordinary", x["security"], re.I) or re.search(
-        "preferred|option|warrant|unit|phantom", x["security"], re.I
-    ):
-        return False
-    return (
-        date.fromisoformat(x["transaction_date"]) <= date.fromisoformat(row["filed"])
-        and Decimal(x["reported_value_usd"] or "0") > 0
-    )
-
-
-def candidates(rows, asof):
+def candidates(rows, asof, excluded=None):
     grouped = defaultdict(dict)
-    for row in rows:
+    offsets = defaultdict(Decimal)
+    for row, offset in screened_purchases(rows, asof):
         x = row["source_record"]
-        accepted = feed.parse_time(x["accepted_at_utc"])
-        seen = feed.parse_time(row["first_observed_at_utc"])
-        if accepted <= seen <= asof and purchase(row):
-            grouped[x["accession"]].setdefault(row["source_id"], row)
+        grouped[x["accession"]][row["source_id"]] = row
+        if offset:
+            offsets[x["accession"]] += Decimal(x["reported_value_usd"])
     result = []
     for accession, group in grouped.items():
         row = next(iter(group.values()))
         x = row["source_record"]
         value = sum(Decimal(r["source_record"]["reported_value_usd"]) for r in group.values())
+        if value >= 100000 and value - offsets[accession] < 100000 and excluded is not None:
+            excluded.append(
+                dict(
+                    ticker=row["ticker"],
+                    filed=row["filed"],
+                    value=float(value),
+                    accession=accession,
+                    reason=OFFSET,
+                )
+            )
+        value -= offsets[accession]
         if value >= 100000:
             result.append(
                 dict(
@@ -213,7 +204,10 @@ def build(entry, now):
         raise ValueError("Incomplete SEC scan for this close")
     agent = credentials()["SEC_USER_AGENT"]
     universe = {r["ticker"]: (r["issuer"], r["cik"]) for r in read("issuers")}
-    rows = [r for r in candidates(read("transactions"), now) if first <= r["filed"] < signal]
+    excluded = []
+    rows = [
+        r for r in candidates(read("transactions"), now, excluded) if first <= r["filed"] < signal
+    ]
     targets = {r["ticker"] for r in rows}
     previous = []
     for day in days[-21:]:
@@ -276,7 +270,7 @@ def build(entry, now):
         signal=signal,
         generated=feed.utc(generated),
         coverage=len(covered),
-        candidates=rows,
+        candidates=rows + [r for r in excluded if first <= r["filed"] < signal],
         picks=picks,
         prices=series,
         days=days[-21:],

@@ -145,6 +145,62 @@ def scan(selected, universe, request, now, days, checked, output=OUTPUT):
     return added, status
 
 
+def scan_report(folder, members, status, issue=None):
+    """Persist only public coverage and error categories. Never store request headers."""
+    indexed = {r["ticker"]: r for r in status}
+    errors = (
+        {
+            t: indexed[t]["issue"] if t in indexed else "Unmapped issuer"
+            for t in sorted(members)
+            if t not in indexed or indexed[t]["issue"]
+        }
+        if not issue
+        else {}
+    )
+    summary = dict(
+        completed=utc(datetime.now(UTC)),
+        total=len(members),
+        covered=0 if issue else len(members) - len(errors),
+        errors=errors,
+        issue=issue,
+    )
+    previous = folder / "last-success.json"
+    if not issue and not errors and members:
+        write_json_lines(previous, [summary])
+    write_json_lines(folder / "last-scan.json", [summary])
+
+
+def remember_coverage(folder, members):
+    """Carry a successful legacy scan forward before replacing its coverage file."""
+    last = folder / "last-success.json"
+    old = folder / "coverage.jsonl"
+    if last.exists() or not old.exists():
+        return
+    try:
+        rows = [json.loads(line) for line in old.read_text(encoding="utf-8").splitlines()]
+        stamps = {r["asof"] for r in rows}
+        if (
+            len(stamps) == 1
+            and {r["ticker"] for r in rows} == set(members)
+            and not any(r["issue"] for r in rows)
+        ):
+            write_json_lines(
+                last,
+                [
+                    dict(
+                        completed=stamps.pop(),
+                        total=len(members),
+                        covered=len(members),
+                        errors={},
+                        issue=None,
+                        legacy=True,
+                    )
+                ],
+            )
+    except (ValueError, TypeError, KeyError, OSError):
+        return
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     scope = parser.add_mutually_exclusive_group(required=True)
@@ -156,11 +212,9 @@ def main():
     if args.days < 1:
         parser.error("Expected positive --days")
     sys.path.insert(0, str(ROOT.parent / "src"))
-    from quantlab.data.providers import credentials
+    from quantlab.data.providers import credentials, sec_contact_ready
 
     agent = credentials().get("SEC_USER_AGENT")
-    if not agent:
-        parser.error("Configure SEC_USER_AGENT before collecting filings")
 
     gate = threading.Lock()
 
@@ -170,11 +224,24 @@ def main():
         return fetch(url, parse, user_agent=agent)[0]
 
     members = json.loads(MEMBERS.read_text(encoding="utf-8"))
-    universe = resolve(members, request(DIRECTORY, json.load))
-    missing = sorted(set(members) - set(universe))
-    print(f"Matched {len(universe)} of {len(members)} symbols. Unmatched {missing}")
     OUTPUT.mkdir(exist_ok=True)
     with output_lock(OUTPUT):
+        if args.all:
+            remember_coverage(OUTPUT, members)
+        if not sec_contact_ready(agent):
+            if args.all:
+                scan_report(OUTPUT, members, [], "Set a valid SEC contact in .env")
+            parser.error("Configure SEC_USER_AGENT before collecting filings")
+        try:
+            universe = resolve(members, request(DIRECTORY, json.load))
+        except SOURCE_ERRORS as exc:
+            if args.all:
+                scan_report(
+                    OUTPUT, members, [], "SEC directory unavailable · " + type(exc).__name__
+                )
+            return 1
+        missing = sorted(set(members) - set(universe))
+        print(f"Matched {len(universe)} of {len(members)} symbols. Unmatched {missing}")
         write_json_lines(
             OUTPUT / "issuers.jsonl",
             [dict(ticker=t, issuer=name, cik=cik) for t, (name, cik) in sorted(universe.items())],
@@ -194,9 +261,10 @@ def main():
         now = datetime.now(UTC)
         failed = bool(args.all and missing)
         before = len(checked)
-        added, status = scan(selected, universe, request, now, args.days, checked)
+        added, status = scan(selected, universe, request, now, args.days, checked, output=OUTPUT)
         if args.all:
             write_json_lines(OUTPUT / "coverage.jsonl", status)
+            scan_report(OUTPUT, members, status)
         failed |= any(s["issue"] for s in status)
         print(f"{len(checked) - before} new filings checked, {added} new purchase or sale rows")
         return int(failed)

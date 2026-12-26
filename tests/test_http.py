@@ -110,6 +110,15 @@ class HttpTests(unittest.TestCase):
             self.server.basket, "broker", side_effect=AssertionError
         ):
             shadow = "/api/paper-basket/ac-shadow"
+            health = "/api/paper-basket/insider-health"
+            with self.request(health) as response:
+                status = json.load(response)
+                self.assertEqual(status["missed"], [])
+                self.assertIsInstance(status["configured"], bool)
+            with self.assertRaises(urllib.error.HTTPError) as denied:
+                self.request(health, {"action": "start"}, headers)
+            self.assertEqual(denied.exception.code, 404)
+            denied.exception.close()
             with self.request(shadow) as response:
                 self.assertIn("calendar", json.load(response))
             with self.assertRaises(urllib.error.HTTPError) as denied:
