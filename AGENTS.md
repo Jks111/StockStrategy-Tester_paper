@@ -1,5 +1,15 @@
 # QuantLab workspace
 
+## Where the worker runs
+
+The dedicated laptop is the only computer authorized to run the Alpaca paper worker. Its local ledger is the source of truth for strategy ownership. The original desktop is for development only.
+
+- Check `git config --local --get quantlab.machineRole` before worker tasks. On a `development` checkout, never start or restart either worker, run a trading cycle against Alpaca, or submit, change or cancel orders. Use simulations, mock brokers and isolated test databases. Local credentials and old plans do not imply permission to trade.
+- An unset role is normal on a fresh clone. Treat it as development-only unless the user has identified this machine as the dedicated laptop. A request to test or restart the app does not authorize starting a worker.
+- Keep the laptop's database and plans separate. Never replace them with a development copy. See [the worker guide](docs/PAPER_WORKER_GUIDE.md#one-computer-per-paper-account) for recovery after an accidental overlap.
+
+## Project conventions
+
 The layout changed on 2026-12-15. If an earlier chat uses a flat script, test or document path, consult [the project map](docs/PROJECT_STRUCTURE.md) before recreating a file. Run commands from the repository root.
 
 - Application code lives in `src/quantlab/`. Registered strategies belong in `src/quantlab/strategies/`.

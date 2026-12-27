@@ -1,5 +1,13 @@
 # Run the QuantLab worker on Windows
 
+## One computer per paper account
+
+Run the automatic worker only on the dedicated laptop. Use the development desktop for code, backtests and simulated orders with a mock broker. The laptop holds the current strategy ledger. Git does not synchronize `var/`.
+
+The dashboard lock covers one local workspace. Two computers can both connect to the same Alpaca paper account. Each calculates its remaining budget from its own ledger. Matching client order IDs help track identical requests, but distinct orders can spend overlapping budgets. An unexplained position mismatch can block a ticker and delay its exit.
+
+If both workers run accidentally, stop monitoring on the desktop immediately. Stopping leaves submitted orders and positions in place. Check Alpaca's open orders and recent fills against both journals and the laptop's strategy quantities. If ownership or pending orders are unclear, pause automation on the laptop while reconciling and monitor open exposure directly. Preserve both ledgers. Do not copy one database over the other or retry orders blindly. Resume only on the laptop after reconciliation.
+
 ## Automatic paper portfolio
 
 1. Start QuantLab on dev. Open Worker and find **Automated Alpaca paper portfolio**.
