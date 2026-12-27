@@ -1,0 +1,163 @@
+"""Data allowed across the monitor boundary. Shared by the writer and standalone reader."""
+
+import json
+import math
+import re
+from datetime import datetime
+from decimal import Decimal
+
+LIMIT = 512 * 1024
+STATES = {
+    "starting",
+    "checking",
+    "active",
+    "orders",
+    "closed",
+    "exits",
+    "stopping",
+    "stopped",
+    "retrying",
+    "error",
+    "rejected",
+    "unavailable",
+}
+STEPS = {"account", "ledger", "session", "positions", "data", "rules"}
+ACTIONS = {
+    "held",
+    "waiting",
+    "skipped",
+    "recorded",
+    "signal",
+    "submitted",
+    "filled",
+    "partial",
+    "rejected",
+    "unconfirmed",
+    "expired",
+    "canceled",
+    "external",
+    "mismatch",
+}
+# Only emit these literal reasons. Never pass provider errors, journal context or logs through.
+REASONS = (
+    "Scheduled weekly exit",
+    "Leader and peer group trailed SPY",
+    "Scheduled month-end exit",
+    "Scheduled tenth-session insider exit",
+    "Five-minute holding limit",
+    "Entry fill time unavailable",
+    "Observed range stop",
+    "Observed range target",
+    "Observed trailing stop",
+    "Observed price target",
+    "Observed stop price",
+    "Observed cash target",
+    "Mean recovered",
+    "Holding time limit",
+    "EMA momentum lost",
+    "Next available session",
+    "Session exit",
+    "Scheduled near-close entry",
+    "Price below rolling mean",
+    "No eligible entry signal",
+    "Insufficient completed bars",
+    "Waiting for Friday",
+    "Waiting for prior-session daily bars",
+    "Waiting for the completed 09:30 IEX opening bar",
+    "Order window or quote expired",
+    "Order window or quote expired before submission",
+    "Below minimum buy size after cash, ticker, or stop-risk limits",
+    "Deferred opposing order in same check",
+    "New entries paused for session after external sale",
+    "Insider opening bar missing or ask outside 1% band",
+    "Outside the opening price band",
+    "Asset unavailable for fractional paper trading",
+    "Waiting for a valid market quote",
+    "Waiting for the entry window",
+    "Monitoring exit conditions",
+    "Manual exit only",
+    "Waiting for a quote after the fill",
+    "Entry conditions not met",
+    "Already recorded",
+    "Broker and ledger quantities differ",
+    "Waiting for open order confirmation",
+    "Alpaca confirmation pending",
+    "Broker rejected the order",
+    "External sale reconciled",
+    "Order canceled",
+    "Order expired",
+    "Strategy entry",
+    "Strategy exit",
+    "Strategy conditions met",
+)
+
+
+def require(condition):
+    if not condition:
+        raise ValueError("Invalid monitor snapshot")
+
+
+def timestamp(value):
+    require(type(value) is str and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", value))
+    datetime.fromisoformat(value)
+
+
+def number(value):
+    require(type(value) in (float, int) and math.isfinite(value) and abs(value) < 1e15)
+
+
+def position(row):
+    require(re.fullmatch(r"[A-Z][A-Z0-9.-]{0,14}", row["symbol"]))
+    require(re.fullmatch(r"[\w .·/$()+%&,:×–—-]{1,100}", row["strategy"]))
+
+
+def encode(data):
+    """Reject extra fields, invalid numbers and mismatched versions on both sides."""
+    require(
+        set(data)
+        == {
+            "version",
+            "time",
+            "heartbeat",
+            "state",
+            "step",
+            "open",
+            "nextOpen",
+            "nextClose",
+            "lots",
+            "activity",
+            "demo",
+        }
+    )
+    require(type(data["version"]) is int and data["version"] == 1 and type(data["demo"]) is bool)
+    require(data["state"] in STATES and (data["step"] is None or data["step"] in STEPS))
+    require(type(data["open"]) is bool)
+    timestamp(data["time"])
+    for key in ("heartbeat", "nextOpen", "nextClose"):
+        if data[key] is not None:
+            timestamp(data[key])
+    lots = data["lots"]
+    require(lots is None or (type(lots) is list and len(lots) <= 1000))
+    for lot in lots or []:
+        require(set(lot) == {"symbol", "strategy", "qty", "entry", "bid", "quoteTime", "pnl"})
+        position(lot)
+        require(re.fullmatch(r"\d{1,15}(\.\d{1,18})?", lot["qty"]) and Decimal(lot["qty"]) > 0)
+        number(lot["entry"])
+        require(lot["entry"] > 0)
+        if lot["bid"] is None:
+            require(lot["pnl"] is None and lot["quoteTime"] is None)
+        else:
+            number(lot["bid"])
+            require(lot["bid"] > 0)
+            number(lot["pnl"])
+            timestamp(lot["quoteTime"])
+    require(type(data["activity"]) is list and len(data["activity"]) <= 64)
+    for event in data["activity"]:
+        require(set(event) == {"symbol", "strategy", "time", "action", "side", "reason"})
+        position(event)
+        timestamp(event["time"])
+        require(event["side"] in ("buy", "sell", None) and event["action"] in ACTIONS)
+        require(event["reason"] in REASONS)
+    body = json.dumps(data, allow_nan=False, separators=(",", ":")).encode()
+    require(len(body) <= LIMIT)
+    return body

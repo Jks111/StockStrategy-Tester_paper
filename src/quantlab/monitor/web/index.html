@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#102b36">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="QuantLab">
+  <title>QuantLab Monitor</title>
+  <link rel="icon" href="/icon.png">
+  <link rel="apple-touch-icon" href="/icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="pie" viewBox="0 0 24 24"><path d="M10 3a9 9 0 1 0 11 11H10z"/><path d="M14 2v8h8a9 9 0 0 0-8-8Z"/></symbol>
+    <symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+  </svg>
+  <header><div class="wrap bar">
+    <img width="34" height="34" src="/icon.png" alt="">
+    <h1>QuantLab <span>Monitor</span></h1>
+    <b id="mode">Paper</b>
+    <button id="refresh" aria-label="Refresh snapshot"><svg viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M5 8a8 8 0 0 1 15 3M4 13a8 8 0 0 0 15 3"/></svg></button>
+  </div></header>
+  <main class="wrap">
+    <div id="status" role="status">Checking connection…</div>
+    <div id="timing"></div>
+    <div id="body"></div>
+    <footer>Read only · Alpaca paper worker · USD</footer>
+    <noscript>JavaScript is required to display the monitor.</noscript>
+  </main>
+  <nav aria-label="Monitor"><div class="wrap">
+    <button data-page="overview" aria-current="page"><svg><use href="#grid"/></svg>Overview</button>
+    <button data-page="holdings"><svg><use href="#pie"/></svg>Holdings</button>
+    <button data-page="activity"><svg><use href="#pulse"/></svg>Activity</button>
+  </div></nav>
+</body>
+</html>

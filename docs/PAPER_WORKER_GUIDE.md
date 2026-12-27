@@ -1,5 +1,7 @@
 # Run the QuantLab worker on Windows
 
+See [QuantLab Monitor](QUANTLAB_MONITOR.md) for the optional read-only viewer and its isolated demo.
+
 ## Automatic paper portfolio
 
 1. Start QuantLab on dev. Open Worker and find **Automated Alpaca paper portfolio**.

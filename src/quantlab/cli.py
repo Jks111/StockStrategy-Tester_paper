@@ -22,6 +22,8 @@ def main():
     serve.add_argument("--open", action="store_true")
     serve.add_argument("--keep-running", action="store_true",
                        help="Keep the server and workers running after the last dashboard closes")
+    serve.add_argument("--monitor-export", action="store_true",
+                       help="Publish a filtered paper snapshot to var/monitor. Opens no ports.")
     commands.add_parser("sample")
     experiment = commands.add_parser("spy-open-close", help="Simulate the SPY timing experiment")
     source = experiment.add_mutually_exclusive_group(required=True)
@@ -94,6 +96,8 @@ def main():
             # that is waiting out the last tab's refresh grace period.
             running_port = error.running_port(timeout=0.5)
             if running_port is not None:
+                if getattr(args, "monitor_export", False):
+                    parser.exit(1, "Cannot enable monitor export on an existing instance.\n")
                 url = f"http://127.0.0.1:{running_port}"
                 print(f"QuantLab is already running at {url}.")
                 if getattr(args, "open", False):
@@ -106,7 +110,13 @@ def main():
                 raise
             parser.exit(1, f"Port {port} is occupied. Close the other server or choose a free port.\n")
     url = f"http://127.0.0.1:{server.server_port}"
+    exporter = None
     try:
+        if getattr(args, "monitor_export", False):
+            from .monitor_export import Publisher
+
+            exporter = Publisher(server.basket)
+            exporter.start()
         if not store.datasets():
             print("Generating clearly labelled synthetic starter datasets...", flush=True)
             build_sample(store)
@@ -131,4 +141,6 @@ def main():
                     break
                 print("QuantLab continues running.", flush=True)
     finally:
+        if exporter:
+            exporter.close()
         server.server_close()
