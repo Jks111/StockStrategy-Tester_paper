@@ -2,18 +2,23 @@
 
 import argparse
 import json
+import os
 import re
 import socket
+import stat
 import sys
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 if __package__:
     from .contract import LIMIT, encode
+    from .guard import check_deployment, guard_runtime
 else:
     sys.path.insert(0, str(HERE))
     from contract import LIMIT, encode
+    from guard import check_deployment, guard_runtime
 
 FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -30,18 +35,33 @@ CSP = (
 )
 
 
-def read_snapshot(folder):
-    path = folder / "snapshot.json"
-    if path.resolve(strict=True) != path or not path.is_file() or path.stat().st_nlink != 1:
-        raise ValueError("Unsafe snapshot path")
+def read_fixed(path, limit):
+    before = path.lstat()
+    if (
+        path.resolve(strict=True) != path
+        or not stat.S_ISREG(before.st_mode)
+        or before.st_nlink != 1
+        or before.st_size > limit
+        or getattr(before, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    ):
+        raise ValueError("Unsafe input")
     with path.open("rb") as stream:
-        raw = stream.read(LIMIT + 1)
-    if len(raw) > LIMIT:
-        raise ValueError("Oversized snapshot")
-    data = json.loads(raw)
-    if data["demo"] is not False:
-        raise ValueError("Unexpected demo")
-    return encode(data)
+        handle = os.fstat(stream.fileno())
+        if not os.path.samestat(before, handle) or handle.st_nlink != 1:
+            raise ValueError("Input changed")
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError("Oversized input")
+    return raw
+
+
+def read_snapshot(folder):
+    data = json.loads(read_fixed(folder / "snapshot.json", LIMIT))
+    body = encode(data)
+    age = (datetime.now(timezone.utc) - datetime.fromisoformat(data["time"])).total_seconds()
+    if data["demo"] is not False or not -10 <= age <= 300:
+        raise ValueError("Snapshot outside its publication window")
+    return body
 
 
 class Viewer(HTTPServer):
@@ -55,10 +75,12 @@ class Viewer(HTTPServer):
                 raise ValueError("Expected a Tailscale login")
             if not folder or not folder.is_absolute() or folder.resolve(strict=True) != folder:
                 raise ValueError("Expected the absolute snapshot directory, without links")
+            check_deployment(HERE, folder)
         elif any(x is not None for x in (folder, hostname, login)):
             raise ValueError("Demo cannot read a snapshot")
         self.assets = {
-            url: (mime, (HERE / "web" / file).read_bytes()) for url, (file, mime) in FILES.items()
+            url: (mime, read_fixed(HERE / "web" / file, LIMIT))
+            for url, (file, mime) in FILES.items()
         }
         self.folder, self.login, self.demo = folder, login, demo
         super().__init__(("127.0.0.1", port), Handler)
@@ -112,12 +134,14 @@ class Handler(BaseHTTPRequestHandler):
             h.get_all("Host") != [server.host]
             or (server.login and h.get_all("Tailscale-User-Login") != [server.login])
             or ("Origin" in h and h.get_all("Origin") != [server.origin])
-            or h.get("Sec-Fetch-Site", "none") not in ("none", "same-origin")
+            or h.get_all("Sec-Fetch-Site", ["none"]) not in (["none"], ["same-origin"])
         ):
             return self.respond(403)
         if (
             "Transfer-Encoding" in h
             or "Expect" in h
+            or "Upgrade" in h
+            or "X-HTTP-Method-Override" in h
             or h.get_all("Content-Length", ["0"]) != ["0"]
             or self.requestline.split()[1] != self.path
         ):
@@ -168,6 +192,7 @@ def main():
     with Viewer(
         args.port, folder=args.folder, hostname=args.hostname, login=args.login, demo=demo
     ) as server:
+        guard_runtime(None if demo else server.folder / "snapshot.json")
         print(f"Monitor listening on loopback port {server.server_port}", flush=True)
         try:
             server.serve_forever()
@@ -176,4 +201,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (PermissionError, ValueError) as error:
+        raise SystemExit(str(error)) from None

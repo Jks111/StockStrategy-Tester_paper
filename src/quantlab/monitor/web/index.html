@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#102b36">
+  <meta name="theme-color" content="#101113">
+  <meta name="color-scheme" content="dark light">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="QuantLab">
   <title>QuantLab Monitor</title>
@@ -20,13 +21,20 @@
     <symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
   </svg>
   <header><div class="wrap bar">
-    <img width="34" height="34" src="/icon.png" alt="">
-    <h1>QuantLab <span>Monitor</span></h1>
+    <svg class="brand" viewBox="0 0 32 32" aria-hidden="true"><path fill-rule="evenodd" d="M1 15 9 2h15l7 13-7 12h-4l-3-5h4l4-7-4-8h-9l-5 8 5 7h3l3 5H9Z"/><path d="M11 13h6l11 17h-6z"/></svg>
+    <h1>QuantLab</h1>
     <b id="mode">Paper</b>
+    <button id="theme" aria-label="Switch to light mode">
+      <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
+      <svg class="moon" viewBox="0 0 24 24"><path d="M20.85 14.8A9.2 9.2 0 0 1 9.2 3.15 9.2 9.2 0 1 0 20.85 14.8Z"/></svg>
+    </button>
     <button id="refresh" aria-label="Refresh snapshot"><svg viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M5 8a8 8 0 0 1 15 3M4 13a8 8 0 0 0 15 3"/></svg></button>
   </div></header>
   <main class="wrap">
-    <div id="status" role="status">Checking connection…</div>
+    <details id="health">
+      <summary><span id="status" role="status">Checking connection…</span><span id="beat"></span><span id="market"></span><span class="chev">›</span></summary>
+      <div id="checks"></div>
+    </details>
     <div id="timing"></div>
     <div id="body"></div>
     <footer>Read only · Alpaca paper worker · USD</footer>

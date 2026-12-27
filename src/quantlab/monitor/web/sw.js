@@ -1,5 +1,5 @@
 // Cache only the public interface. Never intercept or store snapshot responses.
-const version = 'quantlab-shell-v1';
+const version = 'quantlab-shell-v2';
 const shell = ['/', '/style.css', '/app.js', '/manifest.webmanifest', '/icon.png'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(version).then(cache => cache.addAll(shell))

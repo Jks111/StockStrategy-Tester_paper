@@ -84,3 +84,53 @@ test('the offline cache only stores static interface files',async()=>{
                   respondWith:()=>assert.fail('Private route intercepted')});
   }
 });
+
+test('theme changes stay on the device and never trigger a request',()=>{
+  let caption;
+  const toggle={setAttribute:(key,value)=>{if(key==='aria-label')caption=value}};
+  const dataset={};
+  const writes=[];
+  const scope={document:{
+    documentElement:{dataset},getElementById:()=>toggle,querySelector:()=>({})
+  },localStorage:{
+    getItem:()=>null,setItem:(key,value)=>writes.push([key,value])
+  },fetch:()=>assert.fail('Appearance must not send requests')};
+  const isolated=vm.createContext({});
+  vm.runInContext(source('app.js'),isolated);
+  Object.assign(isolated,scope);
+  isolated.themeControls();
+  assert.equal(dataset.theme,'dark');
+  assert.equal(caption,'Switch to light mode');
+  toggle.onclick();
+  assert.equal(dataset.theme,'light');
+  toggle.onclick();
+  assert.deepEqual(writes,[['ql-appearance','light'],['ql-appearance','dark']]);
+  isolated.localStorage.getItem=()=> 'light';
+  isolated.themeControls();
+  assert.equal(dataset.theme,'light');
+  isolated.localStorage=undefined;
+  isolated.themeControls();
+  toggle.onclick();
+  assert.equal(dataset.theme,'light');
+});
+
+test('backgrounding clears holdings and ignores pending responses',async()=>{
+  const isolated=vm.createContext({AbortController,setTimeout,clearTimeout,setInterval:()=>{}});
+  vm.runInContext(source('app.js'),isolated);
+  const el={replaceChildren(){},classList:{add(){}}};
+  const callbacks={};
+  isolated.document={hidden:false,getElementById:()=>el,querySelectorAll:()=>[],
+    body:el,addEventListener:(name,fn)=>{callbacks[name]=fn}};
+  isolated.window={addEventListener(){}};
+  isolated.navigator={};
+  isolated.themeControls=isolated.updateStatus=()=>{};
+  let respond;
+  isolated.fetch=()=>new Promise(resolve=>{respond=resolve});
+  vm.runInContext('data={lots:[1]};init()',isolated);
+  isolated.document.hidden=true;
+  callbacks.visibilitychange();
+  respond({ok:true,json:async()=>({...current(),version:1})});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(vm.runInContext('data',isolated),null);
+  assert.equal(vm.runInContext('pending',isolated),null);
+});

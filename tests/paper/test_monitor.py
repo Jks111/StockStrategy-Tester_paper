@@ -3,6 +3,7 @@
 import http.client
 import json
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -14,6 +15,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from quantlab.monitor.contract import LIMIT, encode
 from quantlab.monitor.demo import example
+from quantlab.monitor.guard import check_deployment, require_denied, runtime_policy
 from quantlab.monitor.viewer import FILES, Viewer, read_snapshot
 from quantlab.monitor_export import Publisher, ledger, snapshot
 from quantlab.paper_basket import PaperBasket
@@ -168,9 +170,12 @@ class ViewerTests(unittest.TestCase):
         self.good = example()
         self.good["demo"] = False
         self.path.write_bytes(encode(self.good))
-        self.server = self.enterContext(
-            Viewer(0, folder=self.folder, hostname=self.host, login=self.login)
-        )
+        # HTTP tests run on disposable fixtures under the test runner. Test the actual
+        # production launch gate independently below.
+        with patch("quantlab.monitor.viewer.check_deployment"):
+            self.server = self.enterContext(
+                Viewer(0, folder=self.folder, hostname=self.host, login=self.login)
+            )
         self.assertEqual(self.server.server_address[0], "127.0.0.1")
         thread = threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True)
         thread.start()
@@ -232,14 +237,23 @@ class ViewerTests(unittest.TestCase):
             [("Host", "other.test.ts.net"), login],
             [host, login, ("Origin", "null")],
             [host, login, ("Sec-Fetch-Site", "cross-site")],
+            [host, login, ("Sec-Fetch-Site", "same-origin"), ("Sec-Fetch-Site", "cross-site")],
         ):
             self.assertEqual(self.request(headers=headers), (403, b""))
         self.assertEqual(
             self.request(headers=[host, login, ("Content-Length", "1")], body=b"x"), (400, b"")
         )
+        for extra in [
+            ("Transfer-Encoding", "chunked"),
+            ("Upgrade", "websocket"),
+            ("X-HTTP-Method-Override", "POST"),
+        ]:
+            self.assertEqual(self.request(headers=[host, login, extra]), (400, b""))
 
     def test_missing_oversized_or_unsanitized_data_fails_closed(self):
         for raw in (
+            encode({**self.good, "time": "2000-01-01T10:00:00Z"}),
+            encode({**self.good, "time": "2099-01-01T10:00:00Z"}),
             b"{",
             b"[]",
             b"x" * (LIMIT + 1),
@@ -262,3 +276,104 @@ class ViewerTests(unittest.TestCase):
             Viewer(0, folder=self.folder)
         with self.assertRaises(ValueError):
             Viewer(0, folder=self.folder, demo=example)
+
+
+class IsolationTests(unittest.TestCase):
+    def setUp(self):
+        self.base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.folder = self.base / "trader" / "var" / "monitor"
+        self.folder.mkdir(parents=True)
+        self.file = self.folder / "snapshot.json"
+        data = example()
+        data["demo"] = False
+        self.file.write_bytes(encode(data))
+
+    def test_refuse_trader_identity_or_writable_folder(self):
+        with patch("quantlab.monitor.guard.dedicated_user", return_value=False):
+            with self.assertRaises(PermissionError):
+                Viewer(0, folder=self.folder, hostname="unit.test.ts.net", login="test")
+        with patch("quantlab.monitor.guard.dedicated_user", return_value=True):
+            with self.assertRaises(PermissionError):
+                check_deployment(self.folder, self.folder)
+            with patch("quantlab.monitor.guard.require_denied", side_effect=PermissionError):
+                with self.assertRaises(PermissionError):
+                    check_deployment(self.base / "reader", self.folder)
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows access masks")
+    def test_real_windows_write_permission_detected_without_writing(self):
+        before = self.file.stat()
+        for path in (self.folder, self.file):
+            with self.assertRaisesRegex(PermissionError, "excess"):
+                require_denied(path, [2])
+        self.assertEqual(self.file.stat().st_mtime_ns, before.st_mtime_ns)
+
+    def test_runtime_rules(self):
+        audit = runtime_policy(self.file)
+        audit("open", (str(self.file), "r", 0))
+        for event, args in (
+            ("open", (str(self.file), "w", 1)),
+            ("open", ("elsewhere", "r", 0)),
+            ("os.remove", ()),
+            ("os.rename", ()),
+            ("os.system", ()),
+            ("subprocess.Popen", ()),
+            ("socket.connect", ()),
+            ("socket.sendto", ()),
+            ("sqlite3.connect", ()),
+            ("winreg.OpenKey", ()),
+        ):
+            with self.assertRaises(PermissionError):
+                audit(event, args)
+
+    def test_guarded_full_request_cycle(self):
+        # Exercise the real HTTP handler and Python audit events, isolated from the
+        # test runner. The only substitute is the Windows account check on synthetic data.
+        script = """
+import sys
+sys.path.insert(0,sys.argv[1])
+from pathlib import Path
+import viewer
+from guard import guard_runtime
+from unittest.mock import patch
+path=Path(sys.argv[2])
+with patch.object(viewer,'check_deployment'):
+    server=viewer.Viewer(0,folder=path,hostname='unit.test.ts.net',login='test')
+server.timeout=6
+observed=[]
+def observe(event,args):
+    if event=='open' or event.startswith(('subprocess.', 'os.', 'sqlite3.', 'socket.connect')):
+        observed.append((event,args[:2]))
+sys.addaudithook(observe)
+guard_runtime(path/'snapshot.json')
+print(server.server_port,flush=True)
+for _ in range(4):
+    server.handle_request()
+server.server_close()
+assert observed==[('open',(str(path/'snapshot.json'),'r'))],observed
+"""
+        web = Path(__file__).resolve().parents[2] / "src" / "quantlab" / "monitor"
+        before = self.file.read_bytes()
+        with subprocess.Popen(
+            [sys.executable, "-I", "-S", "-B", "-c", script, str(web), str(self.folder)],
+            stdout=subprocess.PIPE,
+            text=True,
+        ) as process:
+            try:
+                port = int(process.stdout.readline())
+                headers = {"Host": "unit.test.ts.net", "Tailscale-User-Login": "test"}
+                for method, url, code in (
+                    ("GET", "/", 200),
+                    ("GET", "/snapshot.json", 200),
+                    ("POST", "/snapshot.json", 405),
+                    ("GET", "/other", 404),
+                ):
+                    with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=4)) as c:
+                        c.request(method, url, headers=headers)
+                        r = c.getresponse()
+                        self.assertEqual(r.status, code)
+                        r.read()
+                self.assertEqual(process.wait(timeout=5), 0)
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+        self.assertEqual(self.file.read_bytes(), before)

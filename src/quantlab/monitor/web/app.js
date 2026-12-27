@@ -68,33 +68,37 @@ function health(d, link) {
 function updateStatus() {
   const [title, cls] = health(data, connection);
   const stale = data && (connection !== 'online' || old(data.time, 90));
-  const market = !data || stale ? '' : data.open ? 'NYSE open' : 'NYSE closed';
   const status = $('status');
-  if (status.dataset.key !== title + market) {
-    status.dataset.key = title + market;
+  if (status.dataset.key !== title) {
+    status.dataset.key = title;
     status.className = cls;
-    status.replaceChildren(el('strong','',text('dot',''),title),text('market',market));
+    status.replaceChildren(text('dot',''),title);
   }
+  $('beat').textContent = data && !stale && data.heartbeat ? ago(data.heartbeat) : '';
+  $('market').textContent = !data || stale ? '' : data.open ? 'NYSE open' : 'NYSE closed';
   $('mode').textContent = data?.demo ? 'Demo' : 'Paper';
-  const time = $('timing');
+  const timing = $('timing');
   if (!data) {
-    time.textContent = connection === 'checking' ? '' :
+    $('checks').textContent = 'No worker details received.';
+    timing.textContent = connection === 'checking' ? '' :
       'No snapshot available. Check the laptop and private connection.';
     return;
   }
-  const lines = [
-    text('', data.heartbeat ? 'Last check · ' + ago(data.heartbeat) : 'No successful check yet'),
-    text('', 'Received · ' + clock(received))
-  ];
-  if (stale) {
-    const wake = Date.parse(data.nextOpen) - 30 * 60000;
-    const maySleep = (!data.open || Date.parse(data.nextClose) < Date.now()) && wake > Date.now();
-    lines.push(div('notice','Last snapshot · ' + dateTime(data.time) +
-      (maySleep ? '. Laptop may be asleep. Scheduled wake ' + dateTime(wake) + '.' : '. Current status unknown.')));
-  } else if (old(data.heartbeat,90) && data.heartbeat) {
-    lines.push(div('notice','Last successful check · ' + dateTime(data.heartbeat)));
-  }
-  time.replaceChildren(...lines);
+  const wake = Date.parse(data.nextOpen) - 30 * 60000;
+  const maySleep = (!data.open || Date.parse(data.nextClose) < Date.now()) && wake > Date.now();
+  timing.textContent = stale ? 'Last snapshot · ' + dateTime(data.time) +
+    (maySleep ? '. Laptop may be asleep. Scheduled wake ' + dateTime(wake) + '.' : '. Current status unknown.') : '';
+}
+
+function workerChecks() {
+  if (!data) return;
+  const row = (k,v) => div('pair',label(k),text('',v));
+  $('checks').replaceChildren(
+    row('Reported state',steps[data.step] || states[data.state]),
+    row('Last successful check',dateTime(data.heartbeat)),
+    row('Snapshot created',clock(data.time)),
+    row('Received on device',clock(received)),
+    row(data.open?'Scheduled close':'Next NYSE open',dateTime(data.open?data.nextClose:data.nextOpen)));
 }
 
 // Preserve fractional precision across multiple strategy lots of the same symbol.
@@ -122,19 +126,48 @@ function group(rows,key) {
   return [...buckets].sort((a,b) => summary(b[1]).cost - summary(a[1]).cost);
 }
 
+function percent(n, decimals=2) {
+  return Number.isFinite(n) ? (n > 0 ? '+' : '') + n.toFixed(decimals) + '%' : '—';
+}
+
+// One horizontal strip represents actual cost weights, using the same order as the rows.
+function allocation(groups, cost) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 1000 8');
+  svg.setAttribute('preserveAspectRatio','none');
+  svg.setAttribute('aria-hidden','true');
+  svg.classList.add('allocation');
+  let offset=0;
+  groups.forEach(([,lots],i)=>{
+    const amount = 1000 * summary(lots).cost/cost;
+    const rect = document.createElementNS(svg.namespaceURI,'rect');
+    rect.setAttribute('x',offset);
+    rect.setAttribute('width',Math.max(0,amount));
+    rect.setAttribute('height',8);
+    rect.setAttribute('class','swatch'+i%6);
+    svg.append(rect);
+    offset+=amount;
+  });
+  return svg;
+}
+
 function hero() {
   const rows = data.lots;
   const {cost,pnl,value,saved} = summary(rows || []);
-  const n = group(rows || [],'symbol').length;
-  const pct = pnl !== null && cost ? ' (' + (pnl > 0 ? '+' : '') + (100*pnl/cost).toFixed(2) + '%)' : '';
-  const box = div('hero', label('Worker holdings'),
-    div('total',cash(rows ? value : null)),
-    div('profit',text(tone(pnl),signed(rows ? pnl : null) + pct),text('',' open P&L')),
-    div('herofoot',div('',label('At cost'),el('strong','',cash(rows ? cost : null))),
-      div('',label('Tickers'),el('strong','',rows ? String(n) : '—')),
-      div('',label('Pricing'),el('strong','',!rows || !n ? '—' :
-        pnl === null ? 'Incomplete' : saved ? 'Saved bid' : 'IEX bid'))));
-  if (rows && pnl === null) box.append(div('hint','A valid bid is missing. Total value and P&L are unavailable.'));
+  const groups = group(rows || [],'symbol');
+  const pct = pnl !== null && cost ? percent(pnl/cost*100) : '';
+  const total = cash(rows ? value : null);
+  const [whole,cents] = total.split('.');
+  const box = el('section','hero',div('pair',label('Holdings value'),label('USD')),
+    div('total',whole,cents ? text('cents','.' + cents) : ''),
+    div('profit',text(tone(pnl),signed(rows ? pnl : null)),
+      text(tone(pnl),pct),text('','Open P&L')));
+  if (cost) {
+    box.append(div('pair exposure',label('Cost allocation'),text('',cash(cost)+' invested')),
+      allocation(groups,cost));
+  }
+  if (rows && pnl === null) box.append(div('hint','A bid is missing. Total value and P&L are unavailable.'));
+  else if (saved) box.append(div('hint','Includes saved bids over a minute old.'));
   return box;
 }
 
@@ -142,7 +175,7 @@ function heading(title, other) {
   return div('heading',el('h2','',title),other || '');
 }
 
-function positionRow([name, rows], key, index) {
+function positionRow([name, rows], key, index, totalCost) {
   const {cost,pnl,saved} = summary(rows);
   const ticker = key === 'symbol';
   const other = ticker ? 'strategy' : 'symbol';
@@ -157,11 +190,12 @@ function positionRow([name, rows], key, index) {
     if (details.open) expanded.add(id);
     else expanded.delete(id);
   });
-  const symbol = ticker ? name.slice(0,1) : String(index+1).padStart(2,'0');
-  details.append(el('summary','',div('badge swatch'+ (index%5),symbol),
+  const weight = (100*cost/totalCost).toFixed(1)+'%';
+  details.append(el('summary','',text('barMark swatch'+ (index%6),''),
     div('identity',el('strong','',name),label(line)),
+    div('right value',text('',cash(pnl === null ? null : cost+pnl)),label(weight+' cost')),
     div('right',el('strong',tone(pnl),signed(pnl)),label(saved ? 'Saved bid' :
-      pnl === null ? 'No valid bid' : (pnl/cost*100).toFixed(2)+'%')),text('chev','›')));
+      pnl === null ? 'No valid bid' : percent(pnl/cost*100))),text('chev','›')));
   const info = div('breakdown');
   for (const [part,lots] of parts) {
     const sub = summary(lots), first = lots[0];
@@ -179,13 +213,17 @@ function positionRow([name, rows], key, index) {
 function holdings(short) {
   const key = short ? 'symbol' : grouping;
   const groups = group(data.lots || [],key);
-  const box = el('section','panel',heading('Holdings',short ?
-    button('View all ›',()=>navigate('holdings')) : label('Open P&L')));
+  const box = el('section','panel book',heading('Holdings',short ?
+    button('All holdings →',()=>navigate('holdings')) : label('USD')));
   if (!short) box.append(choices([['symbol','Ticker'],['strategy','Strategy']],grouping,
     v=>{grouping=v; render()}));
   if (!data.lots) box.append(div('empty','Holdings unavailable until the worker identifies its account.'));
   else if (!groups.length) box.append(div('empty','No open worker positions.'));
-  else groups.slice(0,short?4:undefined).forEach((g,i)=>box.append(positionRow(g,key,i)));
+  else {
+    box.append(div('columns',label(key==='symbol'?'Ticker':'Strategy'),label('Value'),label('Open P&L')));
+    const total = summary(data.lots).cost;
+    groups.slice(0,short?5:undefined).forEach((g,i)=>box.append(positionRow(g,key,i,total)));
+  }
   if (!short) box.append(div('caption','Worker ledger only. Open P&L uses the last recorded IEX bid, before fees. Times are local.'));
   return box;
 }
@@ -202,7 +240,7 @@ function choices(options, value, fn) {
 
 function activity(short) {
   const box = el('section','panel',heading(short?'Recent activity':'Activity',short ?
-    button('View all ›',()=>navigate('activity')) : label('Local time')));
+    button('All activity →',()=>{ filter='all'; navigate('activity') }) : label('Local time')));
   if (!short) box.append(choices([['all','All'],['orders','Orders'],['alerts','Alerts']],filter,
     v=>{filter=v; render()}));
   const events = data.activity.filter(e => short || filter==='all' || (filter==='alerts' ?
@@ -211,28 +249,32 @@ function activity(short) {
   if (!events.length) box.append(div('empty','No matching events in this snapshot.'));
   for (const e of events.slice(0,short?4:undefined)) {
     const alert = alerts.has(e.action);
-    const action = (e.side ? e.side+' · ' : '') + actions[e.action];
-    box.append(div('event',div('pair',el('strong','',e.symbol),
-      text(alert?'tag amber':'tag',action),label(short ? ago(e.time) : dateTime(e.time))),
-      div('reason',e.reason),label(e.strategy)));
+    const action = (e.side ? e.side+' ' : '') + actions[e.action].toLowerCase();
+    box.append(div('event', el('time','',short ? clock(e.time).slice(0,5) : dateTime(e.time).replace(',','')),
+      div('eventBody',div('eventHead',el('strong','',e.symbol),
+        text(alert?'tag amber':'tag',action)),div('reason',e.reason),label(e.strategy))));
   }
   return box;
 }
 
 function overview() {
   const notice = data.activity.find(e=>alerts.has(e.action));
-  const worker = el('section','panel worker',heading('Worker',label('Paper')),
+  const worker = el('section','worker',heading('Worker',label('Received '+clock(received))),
     div('step',steps[data.step] || states[data.state]),
-    div('pair',label('Last successful check'),text('',dateTime(data.heartbeat))),
-    div('pair',label('Snapshot created'),text('',dateTime(data.time))),
+    div('pair',label('Successful check'),text('',clock(data.heartbeat))),
     div('pair',label(data.open?'Scheduled close':'Next NYSE open'),
       text('',dateTime(data.open?data.nextClose:data.nextOpen))));
-  if (notice) worker.append(button('Recent alert · '+notice.symbol+' '+actions[notice.action].toLowerCase()+
-    ' · '+dateTime(notice.time)+' ›',()=>{ filter='alerts'; navigate('activity') },'alert'));
-  return div('dashboard',div('stack',hero(),worker),div('stack',holdings(true),activity(true)));
+  if (notice) {
+    const link = button('',()=>{ filter='alerts'; navigate('activity') },'alert');
+    link.append(text('flag','!'),text('',notice.symbol+' · '+actions[notice.action]),
+      label(dateTime(notice.time)),text('chev','›'));
+    worker.append(link);
+  }
+  return div('dashboard',hero(),holdings(true),worker,activity(true));
 }
 
 function render() {
+  workerChecks();
   const current = document.activeElement;
   const index = [...$('body').querySelectorAll('summary,button')].indexOf(current);
   $('body').replaceChildren(data ? (page==='overview' ? overview() :
@@ -272,7 +314,11 @@ async function refresh() {
     } else {
       const next = await response.json();
       if (pending !== controller) return;
-      if (next.version !== 1 || !Number.isFinite(Date.parse(next.time))) throw Error();
+      if (next.version !== 1 || !Number.isFinite(Date.parse(next.time))) {
+        data=null;
+        connection='missing';
+        return;
+      }
       data=next;
       received=new Date().toISOString();
       connection='online';
@@ -289,7 +335,25 @@ async function refresh() {
   }
 }
 
+function themeControls() {
+  const toggle = $('theme');
+  const apply = dark => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    toggle.setAttribute('aria-label',dark ? 'Switch to light mode' : 'Switch to dark mode');
+    document.querySelector('meta[name=theme-color]').content = dark ? '#101113' : '#fdfdfb';
+  };
+  // Only the appearance choice is persisted on this device.
+  let saved;
+  try { saved = localStorage.getItem('ql-appearance') } catch {}
+  apply(saved !== 'light');
+  toggle.onclick=()=>{
+    apply(document.documentElement.dataset.theme !== 'dark');
+    try { localStorage.setItem('ql-appearance',document.documentElement.dataset.theme) } catch {}
+  };
+}
+
 function init() {
+  themeControls();
   for (const b of document.querySelectorAll('nav button')) b.onclick=()=>{
     filter='all';
     navigate(b.dataset.page);
@@ -300,6 +364,11 @@ function init() {
       pending?.abort();
       pending=null;
       connection='checking';
+      data=null;
+      received=null;
+      expanded.clear();
+      $('body').replaceChildren();
+      $('checks').replaceChildren();
       document.body.classList.add('hidden');
       updateStatus();
     } else {

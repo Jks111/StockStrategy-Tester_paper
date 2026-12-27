@@ -37,11 +37,17 @@ with each refresh. No API connection, Alpaca account, dashboard or running worke
    No directory browser, command routes, dashboard proxy, outbound client or trading package.
 5. The HTTPS web app polls only while visible, on resume and on manual refresh. The service
    worker caches only static files for offline startup. Snapshot responses have `Cache-Control: private, no-store`.
-   Last values may remain in the open page's memory with an offline warning. Storage eviction
-   can remove the shell. Protect the unlocked device and app switcher like other financial apps.
+   Last values may remain on the foreground page with an offline warning. Hiding the page clears
+   the displayed holdings and cancels outstanding reads. Returning requires a fresh fetch.
+   The viewer declines snapshots more than five minutes old or over ten seconds in the future.
+   Storage eviction can remove the shell. Protect the unlocked device and app switcher.
 
 ## How to read the screen
 
+- Dark mode is the default. The sun or moon switches colors on this device. Only that choice
+  is saved in local storage. Tap the worker status for detailed check and snapshot times.
+- The colored strip shows cost weights in descending order. The rows use matching colors.
+  The overview lists the five largest positions. All holdings shows the complete list.
 - Received is the phone's last successful fetch. Snapshot created is the publisher's clock.
   Last successful check is the worker heartbeat. A snapshot or heartbeat older than 90 seconds
   is marked stale or overdue. A worker can report retrying even while the viewer is online.
@@ -58,17 +64,24 @@ with each refresh. No API connection, Alpaca account, dashboard or running worke
 Keep the laptop's incoming block on throughout offline review. The staged TCP 443 grant is
 a network permission for a port. It cannot enforce read-only behavior or restrict HTTP paths.
 
-- Install only `viewer.py`, `contract.py` and `web/` from `src/quantlab/monitor/` into a
+- Install only `viewer.py`, `guard.py`, `contract.py` and `web/` from `src/quantlab/monitor/` into a
   separate read-only deployment directory outside the trading checkout. The real viewer
   takes `-I -S -B` and requires `--folder` (absolute monitor directory), `--hostname`
   (exact private Serve hostname) and `--login` (approved Tailscale login). Never use demo mode
   as a proxy target. It accepts no private snapshot.
-- Run the viewer under a dedicated non-administrator identity with no trading credentials,
+- Run the viewer under the dedicated local Windows account `QuantLabMonitor` with no admin
+  privileges, no trading credentials,
   no access to the project, database or secrets and read-only access to the snapshot directory.
   Protect replacement files through inheritable folder permissions. Block outbound connections
   including the local dashboard for this identity using an enforced isolation boundary.
   Test those denials under the actual identity. Python isolation flags only control startup imports
   and bytecode. The application cannot confer OS isolation on itself.
+- A synthetic, schema-valid snapshot must exist before testing the production launch.
+  The launch checks effective Windows access using OPEN_EXISTING handles without modifying
+  files. It requires the viewer to be unable to list the checkout and var directories, and
+  unable to change those directories, the viewer installation or its snapshot. The credential
+  environment check looks for APCA_ and ALPACA_ variable names. A username and a non-elevated
+  token do not prove group membership. Verify the account and all inherited permissions.
 - Verify with invented data first. Use a dedicated private HTTPS origin and only proxy to
   the viewer through [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve).
   Confirm the actual Host and Serve identity headers, which local programs can imitate.
@@ -79,6 +92,26 @@ a network permission for a port. It cannot enforce read-only behavior or restric
   snapshot first. Check installation in Safari, missing identity, offline launch, expiration and
   rejection of all write requests. Recheck restrictions after sleep and wake. Leave the incoming
   block on if any check is inconclusive. The phone must never keep the dashboard session alive.
+
+## Phase 4 review
+
+**Release decision — keep incoming access blocked.** Local application checks passed against
+invented holdings. No protected files, broker APIs or real dashboard actions were used.
+
+| Boundary | Evidence | Still required before release |
+|---|---|---|
+| Network | One device-specific TCP 443 grant, incoming block enabled, no Serve mapping, dashboard on loopback | Verify the private HTTPS proxy with fictional data, app identity and independent LAN restrictions |
+| Viewer | The ordinary laptop login was refused. The Windows permission probe detected a writable test file. The isolated handler opened only the fixture for reading. | Check a dedicated account with the actual deployment ACLs, including every replaced snapshot, denied project and credential access, and independent outbound restrictions |
+| Request handling | Fixed paths, GET/HEAD, origin and identity checks, no trading imports, no forwarding. Rejected writes, invalid snapshots and links return empty responses. | Review production HTTP termination and proxy headers. Local programs can imitate the Serve identity headers. |
+| Client | Dark/light and mobile layouts checked in a desktop browser at phone width. Tests check cached paths, background clearing and local-only theme selection. | Verify real Safari and Home Screen behavior, loss of access, and wake/reconnect |
+
+The [Python audit hook](https://docs.python.org/3/library/sys.html#sys.addaudithook) catches
+accidental operations in the standalone process. A compromised interpreter could bypass it.
+Python [warns against production use of http.server](https://docs.python.org/3/library/http.server.html).
+Before publication, replace the development HTTP listener with a production server and
+repeat the request and isolation checks. Never expose the development listener directly.
+The UI has no control routes. The shared Tailscale owner can still edit VPN settings outside
+the app. A successful synthetic review does not certify the live Windows or iOS environment.
 
 ## Local checks
 
