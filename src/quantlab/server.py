@@ -13,7 +13,7 @@ from threading import Lock, Thread
 from time import monotonic
 from urllib.parse import parse_qs, urlparse
 
-from . import insider_health
+from . import insider_health, machine
 from .ac_watch import ACWatch
 from .company_network import network
 from .data.audit import audit
@@ -241,6 +241,7 @@ def create_server(port=8765, store=None, *, recover_runs=True, keep_running=Fals
                     self.send(
                         {
                             "token": token,
+                            "paper_enabled": machine.paper_enabled(),
                             "market_hours": market_hours(),
                             "strategies": catalog(),
                             "paper_strategy_usage": self.server.basket.strategy_usage(),

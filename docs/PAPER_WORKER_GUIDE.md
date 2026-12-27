@@ -8,6 +8,24 @@ The dashboard lock covers one local workspace. Two computers can both connect to
 
 If both workers run accidentally, stop monitoring on the desktop immediately. Stopping leaves submitted orders and positions in place. Check Alpaca's open orders and recent fills against both journals and the laptop's strategy quantities. If ownership or pending orders are unclear, pause automation on the laptop while reconciling and monitor open exposure directly. Preserve both ledgers. Do not copy one database over the other or retry orders blindly. Resume only on the laptop after reconciliation.
 
+## Enable the dedicated laptop
+
+**Upgrade note.** On the dedicated laptop, create the local permission before the first restart with this version. An already running older worker continues under its existing code. Updating a checkout does not migrate open positions or start a worker. Keep the laptop's current ledger and dated plans.
+
+The application reads `.quantlab-mode` beside `run.py`. A missing, unreadable, malformed or mismatched file defaults to development mode. The desktop uses `development`. Never transfer this file with a backup. Git ignores it. The Git role in `AGENTS.md` is a reminder for Codex, separate from the application check.
+
+On the **dedicated laptop only**, run this once from the project root. It creates a new file without overwriting an existing setting.
+
+```powershell
+.\.venv\Scripts\python.exe -c "import socket; from pathlib import Path; Path('.quantlab-mode').open('x', encoding='utf-8').write('paper:' + socket.gethostname())"
+```
+
+The file must contain `paper:<this computer's hostname>`. This prevents accidental activation on a computer with a different name. It is a local safeguard, not an account-wide lock. Keep credentials private. A renamed laptop needs its permission reviewed. Never change modes during an active session. Removing the permission prevents further orders, including protective exits and cancellations. It leaves existing positions and pending orders at Alpaca.
+
+Before starting, check that only the dedicated laptop has permission and reconcile holdings and pending orders. If the development banner appears, keep the worker stopped and verify the host and file. The permission only unlocks the controls. Starting a worker still requires an explicit action.
+
+Development mode permits backtests, simulated replays, market downloads, watchlist configuration and read-only broker requests. It blocks both dashboard workers, `paper-worker --once`, `paper-share --submit`, and all QuantLab broker submissions and cancellations. A stopped desktop dashboard cannot report the laptop's current monitoring status.
+
 ## Automatic paper portfolio
 
 1. Start QuantLab on dev. Open Worker and find **Automated Alpaca paper portfolio**.

@@ -32,6 +32,9 @@ from quantlab.worker_activity import activity
 
 
 class BrokerTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch("quantlab.machine.paper_enabled", return_value=True))
+
     def test_submit_classifies_definite_and_uncertain_failures(self):
         body = {"symbol": "SPY", "side": "buy", "client_order_id": "ql-test"}
         cases = [
@@ -306,6 +309,7 @@ class BasketTests(unittest.TestCase):
         wait.assert_not_called()
 
     def setUp(self):
+        self.enterContext(patch("quantlab.machine.paper_enabled", return_value=True))
         self.store = Store(self.enterContext(temporary()))
         self.worker = PaperBasket(self.store)
         self.broker = Mock()

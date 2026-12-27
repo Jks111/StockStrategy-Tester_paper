@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from itertools import groupby
 
+from . import machine
 from .data.providers import NY, Alpaca
 from .domain import Context, History, instant, record
 from .errors import PublicError, public_error
@@ -82,6 +83,7 @@ def configure(store, symbol, feed, start):
 
 
 def run_once(store, *, as_of=None, history=None):
+    machine.require_paper()
     initialize(store)
     with store.connect() as db:
         configs = db.execute("""SELECT c.* FROM paper_signal_configs c JOIN paper_watchlist w

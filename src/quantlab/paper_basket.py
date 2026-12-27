@@ -15,7 +15,7 @@ from http.client import HTTPException
 from threading import Event, Lock, Thread
 from time import monotonic
 
-from . import weekly_watch
+from . import machine, weekly_watch
 from . import worker_insiders as insider
 from .calendars import schedule, sessions
 from .capital import CAPITAL_USD
@@ -219,6 +219,7 @@ class Broker(Alpaca):
         return request_json(BASE + path, self.headers)
 
     def cancel(self, order_id):
+        machine.require_paper()
         request = urllib.request.Request(
             BASE + "/orders/" + order_id, headers=self.headers, method="DELETE"
         )
@@ -236,6 +237,7 @@ class Broker(Alpaca):
             ) from None
 
     def order(self, body):
+        machine.require_paper()
         request = urllib.request.Request(
             BASE + "/orders",
             json.dumps(body).encode(),
@@ -611,6 +613,7 @@ class PaperBasket:
                 return
             if body["action"] != "start" or self.thread and self.thread.is_alive():
                 raise PublicError("A paper session is already running or the action is invalid")
+            machine.require_paper()
             reserve = int(body.get("reserve", DEFAULT_RESERVE))
             if not DEFAULT_RESERVE <= reserve <= 90:
                 raise PublicError("Choose a cash reserve between 10% and 90%")
@@ -674,6 +677,7 @@ class PaperBasket:
             last_report = (day, stamp)
 
         try:
+            machine.require_paper()
             broker = self.broker()
             staged_symbols = sorted({ticker for _, ticker in self.research_pairs})
             while not self.stop.is_set():
@@ -823,6 +827,8 @@ class PaperBasket:
 
     def one_share(self, symbol, reference, *, submit=False):
         """Submit one explicit paper share, or reconcile the same persisted request."""
+        if submit:
+            machine.require_paper()
         if not re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,14}", symbol):
             raise ValueError("Enter a US stock ticker")
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,60}", reference):
@@ -1090,6 +1096,9 @@ class PaperBasket:
         return account, seed, frozenset(self.weekly.failed), self.weekly.checked, self.weekly.assets.copy()
 
     def cycle(self, broker):
+        # Offline replays supply a simulated broker and never reach Alpaca.
+        if isinstance(broker, Broker):
+            machine.require_paper()
         self.trace.begin()
         try:
             result = self._check(broker)

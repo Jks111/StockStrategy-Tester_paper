@@ -6,6 +6,7 @@ The dedicated laptop is the only computer authorized to run the Alpaca paper wor
 
 - Check `git config --local --get quantlab.machineRole` before worker tasks. On a `development` checkout, never start or restart either worker, run a trading cycle against Alpaca, or submit, change or cancel orders. Use simulations, mock brokers and isolated test databases. Local credentials and old plans do not imply permission to trade.
 - An unset role is normal on a fresh clone. Treat it as development-only unless the user has identified this machine as the dedicated laptop. A request to test or restart the app does not authorize starting a worker.
+- The application defaults to development mode. Preserve the ignored `.quantlab-mode` file on this desktop. Never enable paper permission here or copy the laptop's permission file. For laptop upgrades, read [the host setup](docs/PAPER_WORKER_GUIDE.md#enable-the-dedicated-laptop) before restarting.
 - Keep the laptop's database and plans separate. Never replace them with a development copy. See [the worker guide](docs/PAPER_WORKER_GUIDE.md#one-computer-per-paper-account) for recovery after an accidental overlap.
 
 ## Project conventions

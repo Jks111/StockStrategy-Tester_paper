@@ -2,6 +2,7 @@
 __pycache__/
 *.pyc
 .env
+/.quantlab-mode
 var/
 .pytest_cache/
 .ruff_cache/

@@ -707,6 +707,8 @@ $('#recent-form').onsubmit = async event => {
 async function refreshBoot() {
   const previous = boot;
   boot = await api('bootstrap');
+  $('#development-banner').hidden = boot.paper_enabled === true;
+  updateWorkerControls();
   const symbols = [...new Set(['AAPL', ...boot.datasets.flatMap(d => d.symbols)])].filter(s => recentTicker.test(s)).sort();
   recentOptions('symbols', symbols.map(s => [s, s]), 'AAPL');
   // This dialog runs each ticker separately. Monthly rankings need the shared universe.
@@ -1811,8 +1813,11 @@ function renderPerformance(rows) {
 }
 function updateWorkerControls() {
   const running = workerOverview?.running;
-  $('#basket-reserve').disabled = workerCommandBusy || Boolean(running);
-  $('#basket-start').disabled = workerCommandBusy || running !== false;
+  const locked = boot?.paper_enabled !== true;
+  $('#basket-reserve').disabled = locked || workerCommandBusy || Boolean(running);
+  $('#basket-include-research').disabled = locked;
+  $('#basket-start').disabled = locked || workerCommandBusy || running !== false;
+  $('#basket-start').textContent = locked ? 'Trading disabled on this PC' : 'Start automatic paper trading';
   $('#basket-stop').disabled = workerCommandBusy || !running || workerOverview.stopping;
 }
 
@@ -1990,7 +1995,7 @@ async function refreshBasket() {
   }).join('') || '<tr><td colspan="11">No paper orders recorded yet.</td></tr>';
 }
 for (const action of ['start','stop']) $('#basket-'+action).onclick = async () => {
-  if (workerCommandBusy) return;
+  if (workerCommandBusy || (action === 'start' && boot?.paper_enabled !== true)) return;
   const reserve = $('#basket-reserve');
   if (action === 'start' && !reserve.reportValidity()) return;
   const status = $('#worker-command-status');
@@ -2058,7 +2063,8 @@ async function refreshObservation(loadForm) {
   }
   $('#worker-state').textContent = (w.running ? 'Active' : 'Stopped') + ' · ' + w.message;
   $('#worker-save').disabled = w.running;
-  $$('[data-worker]').forEach(b => b.disabled = b.dataset.worker === 'stop' ? !w.running : w.running || !w.rows.length);
+  $$('[data-worker]').forEach(b => b.disabled = b.dataset.worker === 'stop'
+    ? !w.running : boot?.paper_enabled !== true || w.running || !w.rows.length);
   $('#worker-rows').innerHTML = w.rows.map(r => `<tr><td>${esc(r.symbol)}</td><td>${esc(r.bar?.bar_end || '—')}</td><td>${esc(r.bar?.outcome || 'Awaiting bars')}</td><td>${r.signal ? esc(JSON.parse(r.signal.signal).reason) + ' · ' + esc(r.signal.bar_end) : '—'}</td></tr>`).join('');
 }
 $('#worker-form').onsubmit = e => {

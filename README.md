@@ -8,6 +8,10 @@ The Worker tab offers an explicit **Start automatic paper trading** control for 
 
 ## Start on this computer
 
+**New checkouts start in development mode.** The dashboard allows research, backtests, historical downloads and read-only account checks. Both worker starts, one-shot signal checks, paper orders and cancellations are disabled. The banner identifies this mode. Worker holdings and plans come from the local database and can be stale.
+
+Only the dedicated laptop should use [the paper host setup](docs/PAPER_WORKER_GUIDE.md#enable-the-dedicated-laptop). Set it up before the first restart after adopting this version. The permission is local and separate from the API credentials.
+
 Double-click **Start QuantLab.cmd**, or run:
 
 ```powershell

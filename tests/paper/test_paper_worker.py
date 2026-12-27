@@ -57,6 +57,7 @@ def decisions(store):
 
 class PaperWorkerTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("quantlab.machine.paper_enabled", return_value=True))
         root = self.enterContext(temporary())
         self.store = Store(root)
         self.version = configure(self.store, "aapl", "iex", START)

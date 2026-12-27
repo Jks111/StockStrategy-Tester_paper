@@ -26,6 +26,7 @@ from quantlab.worker_weekly import ADAPTIVE
 
 class OrderSafetyTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("quantlab.machine.paper_enabled", return_value=True))
         self.store = Store(self.enterContext(temporary()))
         self.worker = PaperBasket(self.store)
         self.clock = "2026-12-15T15:00:00Z"

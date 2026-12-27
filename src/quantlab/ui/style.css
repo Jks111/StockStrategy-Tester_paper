@@ -306,6 +306,25 @@ header {
   gap: 8px
 }
 
+#development-banner:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 10px clamp(18px, 3vw, 40px);
+  background: #211b11;
+  border-bottom: 1px solid #554426;
+  color: #decdb0;
+  font-size: 13px;
+}
+
+#development-banner strong {
+  color: #ffce80;
+  font-size: 12px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
 #quit-dashboard {
   margin-left: 6px;
   padding: 5px 9px;

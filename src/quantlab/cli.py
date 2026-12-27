@@ -6,7 +6,7 @@ import time
 import webbrowser
 from pathlib import Path
 
-from . import paper_worker
+from . import machine, paper_worker
 from .data.synthetic import build_sample
 from .instance import InstanceInUse
 from .paper_basket import PaperBasket
@@ -54,6 +54,8 @@ def main():
             worker.error("--configure requires --start and --feed")
         if args.once and (args.start or args.feed):
             worker.error("--start and --feed apply to --configure")
+        if args.once and not machine.paper_enabled():
+            worker.exit(1, f"{machine.DISABLED}\n")
         store = Store(args.state_dir)
         try:
             if args.configure is not None:
@@ -74,6 +76,8 @@ def main():
         return
     if args.command == "paper-share":
         try:
+            if args.submit:
+                machine.require_paper()
             result = PaperBasket(Store()).one_share(
                 args.symbol.upper(), args.request_id, submit=args.submit
             )

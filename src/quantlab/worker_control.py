@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from threading import Event, Lock, Thread
 
-from . import paper_worker
+from . import machine, paper_worker
 from .errors import PublicError, public_error
 
 
@@ -68,6 +68,7 @@ class WorkerControl:
                 return
             if action not in ("once", "start"):
                 raise PublicError("Unknown worker action")
+            machine.require_paper()
             self.stop_event.clear()
             self.message = "Checking completed bars"
             self.thread = Thread(target=self._run, args=(action == "start",), daemon=True)

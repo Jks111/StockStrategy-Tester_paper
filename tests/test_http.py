@@ -102,6 +102,22 @@ class HttpTests(unittest.TestCase):
         )
         return urllib.request.urlopen(request, timeout=5)
 
+    def test_development_mode_rejects_even_authenticated_worker_requests(self):
+        with patch("quantlab.machine.paper_enabled", return_value=False):
+            with self.request("/api/bootstrap") as response:
+                boot = json.load(response)
+            self.assertFalse(boot["paper_enabled"])
+            headers = {"X-Quantlab-Token": boot["token"]}
+            for path, action in (("/api/paper-basket", "start"), ("/api/worker", "once"),
+                                 ("/api/worker", "start")):
+                with self.assertRaises(urllib.error.HTTPError) as denied:
+                    self.request(path, {"action": action, "paper_enabled": True}, headers)
+                with denied.exception as response:
+                    self.assertEqual(response.code, 400)
+                    self.assertIn("Development mode", json.load(response)["error"])
+                with self.request(path) as response:
+                    self.assertFalse(json.load(response)["running"])
+
     def test_weekly_observation_controls_never_start_or_change_trading(self):
         path = "/api/paper-basket/weekly-observation"
         with self.request("/api/bootstrap") as response:
