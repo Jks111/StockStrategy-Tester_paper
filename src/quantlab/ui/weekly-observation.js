@@ -221,17 +221,26 @@ const weeklyObservation = (() => {
     book('20s · same quotes',r.control);
     book(r.control?'5s · same quotes':'5s · provisional',r.fast,true);
     book('5s · observed timing',r.recorded);
+    book('5s · execution delays',r.adjusted);
     el('context').textContent=r.polls+' checks · '+dollars(r.available)+' available for weekly entries · '+
       (r.control?'Both replays use completed IEX bars, IEX asks and delayed consolidated fills. '+
         (r.recorded?r.recordedPolls+' live polls captured. ':'No live 5s samples. '):'Preliminary IEX fills. ')+
       (r.unchecked?'Fractional eligibility unverified for '+r.unchecked+' simulated orders. ':'')+
       'Net uses common closing bids and estimated costs when all prices are available.';
+    if (r.latency) {
+      const t=r.latency;
+      el('context').textContent+=' Execution delays use a first check '+t.start+'s after 09:31, '+
+        t.delay+'s median to submit and '+t.confirmation+'s median to observe the broker response. '+
+        'Retrospective estimate using '+t.matched+' matching paper outcomes including '+t.unfilled+
+        ' unfilled. Other slots use simulated quotes.';
+    }
     const time=t=>t==null?'—':new Date((34200+t)*1000).toISOString().slice(11,19);
     const order=new Map(c.rows.map(v=>[v.arm+'/'+v.symbol,v.actual]));
     for (const x of r.rows) {
       const actual=order.get(x.arm+'/'+x.symbol)||{};
       add('rows',[x.symbol,basket?.weekly?.names?.[x.arm]||x.arm,dollars(actual.spent||0),
-        dollars(x.simulated),price(actual.avg),price(x.avg),time(x.decision),reasons[x.status]||x.status]);
+        dollars(x.simulated),dollars(x.adjusted),x.source||'—',price(actual.avg),price(x.avg),
+        time(x.decision),reasons[x.status]||x.status]);
     }
     el('data').hidden=false;
   }

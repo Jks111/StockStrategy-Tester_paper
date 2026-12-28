@@ -5,12 +5,14 @@ import runpy
 import sys
 import unittest
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from quantlab.fast_shadow import publish, reconstruct, simulate
+from quantlab.weekly_latency import replay as delayed
 from quantlab.weekly_outcomes import fast_result, projection
 from quantlab.weekly_watch import fingerprint
 
@@ -64,6 +66,20 @@ class SimulationTests(unittest.TestCase):
         self.session["seed"]["already_started"] = True
         with self.assertRaises(ValueError):
             simulate(self.session, self.frames, self.tape)
+
+    def test_execution_delays_and_actual_cancellation_override_favorable_quotes(self):
+        order = dict(amount=15000, limit=Decimal("10.10"), check=60, sent=62, ack=76, terminal=305)
+        profile = dict(first=60, orders={("weekly_adaptive", "X"): order}, delay=2, ack=14)
+        actual = [dict(arm="weekly_adaptive", symbol="X", spent=0, qty="0", status="canceled")]
+        tape = {"X": [quote(62)], "Y": [quote(66), quote(82)]}
+        result = delayed(self.session, self.frames, tape, actual, profile)
+        x, y = result["rows"]
+        self.assertEqual((result["matched"], result["unfilled"], x["spent"]), (1, 1, 0))
+        self.assertEqual((y["decision"], y["fill"], y["spent"]), (80, 82, 7000))
+        self.assertIsNone(delayed(self.session, self.frames, tape, actual, None))
+        # A smaller order is not the same counterfactual trade.
+        order["amount"] = 10000
+        self.assertEqual(delayed(self.session, self.frames, tape, actual, profile)["matched"], 0)
 
     def test_share_depth_and_obey_ticker_cap(self):
         seed = self.session["seed"]

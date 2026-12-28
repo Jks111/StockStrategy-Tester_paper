@@ -108,6 +108,10 @@ def projection(result, slots):
                 "recorded",
             )
         }
+        if result.get("adjusted"):
+            brief["adjusted"] = result["adjusted"]
+            brief["matched"] = result["latency"]["matched"]
+            brief["unfilled"] = result["latency"]["unfilled"]
         validate_fast(brief, len(slots))
         if brief["paper"]["fills"] != sum(r["reason"] in ("filled", "partial") for r in slots):
             return None

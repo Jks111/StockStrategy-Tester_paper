@@ -23,14 +23,22 @@ def render(folder, result):
         ("20s replay", "control"),
         ("5s replay" if r["control"] else "5s provisional", "fast"),
         ("5s observed timing", "recorded"),
+        ("5s with execution delays", "adjusted"),
     ]:
-        book = r[key]
+        book = r.get(key)
         if book is None:
             continue
         percent = 100 * book["spent"] / r["available"] if r["available"] else 0
         sections.append(f"""<article><label>{title}</label><b>{book["fills"]} / {r["planned"]}</b>
             {usd(book["spent"])} invested <meter value="{percent}" max="100"></meter>
             <small>{percent:.1f}% of entry budget · Marked net {usd(book["net"])}</small></article>""")
+    timing = ""
+    if "latency" in r:
+        info = r["latency"]
+        timing = f"""<p><strong>Execution sensitivity</strong> · First recorded check {info['start']}s after 09:31.
+        Median check to submission {info['delay']}s and submission to first broker update {info['confirmation']}s.
+        The delayed scenario uses {info['matched']} matched paper outcomes including {info['unfilled']} unfilled.
+        Other fills use quotes. This is a retrospective estimate.</p>"""
     rows = []
     for row in sorted(r["rows"], key=lambda x: (-x["simulated"], x["symbol"])):
         t = row["decision"]
@@ -51,6 +59,8 @@ def render(folder, result):
             row["arm"].removeprefix("weekly_").title(),
             usd(row["paper"]),
             usd(row["simulated"]),
+            usd(row.get("adjusted")),
+            row.get("source","—"),
             stamp,
             label,
         ]
@@ -77,10 +87,11 @@ def render(folder, result):
     <h1>Weekly entries · {r["day"]}</h1>
     <p>{phase} · {r["polls"]} checks · {usd(r["available"])} weekly entry budget</p>
     <section>{"".join(sections)}</section>
+    {timing}
     <p>The 5s model reserves each buy separately. Both replays use completed IEX opening bars,
     IEX asks and delayed consolidated quotes. Live samples are provisional until the audit.
     {r["recordedPolls"]} live checks audited. Fractional eligibility unverified for {r["unchecked"]} modeled orders.
     Net requires common closing bids and includes estimated costs. Simulated fills may differ from actual orders.</p>
     <div><table><thead><tr><th>Stock</th><th>Strategy</th><th>Paper</th><th>5s model</th>
-    <th>5s decision · NY</th><th>5s result</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div></html>"""
+    <th>With delays</th><th>Source</th><th>5s decision · NY</th><th>5s result</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div></html>"""
     write(folder / (r["day"] + ".html"), page.encode())

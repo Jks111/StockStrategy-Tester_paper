@@ -7,6 +7,7 @@ from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal as D
 
+from . import weekly_latency
 from .ac_data import Sources
 from .ac_watch import seed_session
 from .fast_report import render
@@ -146,7 +147,7 @@ def compare(session, paper, model, phase, control=None, recorded=None):
     )
 
 
-def publish(folder, session, paper, frames, phase, tape=None, live=None):
+def publish(folder, session, paper, frames, phase, tape=None, live=None, profile=None):
     audited = tape is not None
     if audited and (
         not all(tape.get(s) for s in names_for(session["seed"]))
@@ -157,6 +158,15 @@ def publish(folder, session, paper, frames, phase, tape=None, live=None):
     control = simulate(session, frames, tape, fast=False) if audited else None
     captured = simulate(session, live, tape) if live and audited else None
     result = compare(session, paper, model, phase, control, captured)
+    if audited and profile:
+        scenario = weekly_latency.replay(session, live or frames, tape, paper, profile)
+        if scenario:
+            delayed = scenario.pop("rows")
+            result["adjusted"] = metrics(delayed, session)
+            result["latency"] = scenario
+            for r, adj in zip(result["rows"], delayed, strict=True):
+                r["adjusted"] = adj["spent"]
+                r["source"] = adj.get("source", "model")
     day = session["day"]
     write(folder / f"{day}.json", encode(result))
     render(folder, result)
@@ -187,4 +197,5 @@ def audited_run(root, account, path, source, backfill=False):
     old = folder / f"{day}.json"
     prior = json.loads(old.read_bytes()) if old.exists() else {}
     phase = "backfill" if backfill or prior.get("phase") == "backfill" else "audited"
-    return publish(folder, session, paper, frames, phase, tape, live)
+    profile = weekly_latency.evidence(root / "research.sqlite", account, session)
+    return publish(folder, session, paper, frames, phase, tape, live, profile)

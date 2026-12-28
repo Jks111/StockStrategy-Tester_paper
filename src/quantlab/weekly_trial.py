@@ -257,7 +257,7 @@ def confirmed(book, quotes, start, end):
     for s, rows in groups.items():
         limit = min(D(r["limit"]) for r in rows)
         amount = sum(r["amount"] for r in rows)
-        arrival = max(r["decision"] for r in rows) + 1
+        arrival = max(r["decision"] + r.get("route_delay", 1) for r in rows)
         # A continuous offer may straddle a poll. Revisit only the final 100 ms.
         first = max(start - 0.1, arrival)
         stamp = None

@@ -253,7 +253,7 @@ class Weekly:
         end = opening + timedelta(minutes=1)
         missing = sorted(set(symbols) - self.opens.keys())
         if missing and now >= end and monotonic() >= self.open_retry:
-            self.open_retry = monotonic() + 30
+            self.open_retry = monotonic() + (5 if self.plan.get("entry") == day else 30)
             bars = broker.history(missing, day, day, "1Min", "iex", cutoff=end, adjustment="raw")
             for bar in bars:
                 if bar.symbol in missing and bar.session == day and instant(bar.time) == opening:

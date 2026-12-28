@@ -43,6 +43,10 @@ test('phone overview splits missed slots, partial and pending and labels open wi
   assert.match(report,/20s model/);
   assert.match(report,/5s model/);
   assert.match(report,/No live 5s samples/);
+  const delayed=ctx.fastComparison({...weekly,simulation:{...simulation,
+    adjusted:{fills:4,spent:132000},matched:4,unfilled:1}}).valueText;
+  assert.match(delayed,/5s with delays/);
+  assert.match(delayed,/4 paper outcomes, including 1 unfilled/);
 });
 
 test('laptop report uses paper outcomes and clears the previous view',()=>{
@@ -62,6 +66,10 @@ test('laptop report uses paper outcomes and clears the previous view',()=>{
   panel.fastView({simulation,comparison});
   assert.equal(nodes['fast-books'].children.length,3);
   assert.match(nodes['fast-note'].textContent,/1,200.00 more/);
+  panel.fastView({simulation:{...simulation,adjusted:{fills:4,spent:132000},
+    latency:{start:10,delay:5,confirmation:25,matched:4,unfilled:1}},comparison});
+  assert.equal(nodes['fast-books'].children.length,4);
+  assert.match(nodes['fast-context'].textContent,/4 matching paper outcomes including 1 unfilled/);
   panel.fastView({simulation,comparison:{...comparison,plan:'unrelated'}});
   assert.equal(nodes['fast-data'].hidden,true);
 });

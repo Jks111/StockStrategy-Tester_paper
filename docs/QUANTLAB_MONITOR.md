@@ -51,6 +51,14 @@ cannot establish actual fills or fractional eligibility. Bid-marked net uses
 common available marks, 8 bp per side and a cent per side. Missing marks leave
 net unavailable. The comparison is for weekly entries and excludes other sleeves.
 Do not treat differences from actual paper fills as effects of polling alone.
+
+The optional **5s with delays** row uses that day's first eligible check, time
+to submission and time to the first broker update recorded by QuantLab. That
+last interval includes polling time. It keeps paper outcomes for matching
+strategy, stock, amount and limit within five seconds of the original check.
+Other outcomes use the quote model. This retrospective comparison depends
+on the day's journal and cannot predict future fills.
+
 Holdings and P&L reflect the paper worker ledger and its recorded bids. Reconciliation
 can lag the broker. An unscoped worker shows unavailable holdings.
 

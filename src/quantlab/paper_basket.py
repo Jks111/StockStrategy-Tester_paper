@@ -8,6 +8,7 @@ import sqlite3
 import urllib.error
 import urllib.request
 from collections import defaultdict, deque
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_DOWN, ROUND_UP
 from decimal import Decimal as D
@@ -15,7 +16,7 @@ from http.client import HTTPException
 from threading import Event, Lock, Thread
 from time import monotonic
 
-from . import weekly_watch
+from . import weekly_execution, weekly_watch
 from . import worker_insiders as insider
 from .calendars import schedule, sessions
 from .capital import CAPITAL_USD
@@ -215,6 +216,23 @@ class SharesUnavailable(OrderRejected):
 
 
 class Broker(Alpaca):
+    def recent_orders(self, pending):
+        """One reconciliation read for a batch. Missing IDs still require direct lookup."""
+        if len(pending) < 2:
+            return {}
+        orders = self.get("/orders?status=all&limit=500&direction=desc")
+        known = {}
+        for item in orders:
+            cid = item.get("client_order_id")
+            if cid not in pending:
+                continue
+            row = pending[cid]
+            if (cid in known or not item.get("id") or not item.get("status")
+                    or item.get("symbol") != row["symbol"] or item.get("side") != row["side"]):
+                raise PublicError("Conflicting broker order details. Check paper orders.")
+            known[cid] = item
+        return known
+
     def get(self, path):
         return request_json(BASE + path, self.headers)
 
@@ -677,6 +695,8 @@ class PaperBasket:
             broker = self.broker()
             staged_symbols = sorted({ticker for _, ticker in self.research_pairs})
             while not self.stop.is_set():
+                started = monotonic()
+                delay = POLL_SECONDS
                 try:
                     for symbol in staged_symbols:
                         try:
@@ -699,8 +719,12 @@ class PaperBasket:
                     self.note(self.message, site=self.trace.outcome)
                     self.heartbeat = datetime.now(timezone.utc).isoformat()
                     capture_report()
-                self.next_check = monotonic() + POLL_SECONDS
-                stopping = self.stop.wait(POLL_SECONDS)
+                    delay = weekly_execution.next_wait(
+                        datetime.now(timezone.utc), monotonic()-started,
+                        self.weekly.enabled and not self.research_only, POLL_SECONDS
+                    )
+                self.next_check = monotonic() + delay
+                stopping = self.stop.wait(delay)
                 self.next_check = None
                 if stopping:
                     break
@@ -726,6 +750,11 @@ class PaperBasket:
                     (account, order_id, order_id),
                 )
             ]
+            lookup = {}
+            if isinstance(broker, Broker):
+                lookup = broker.recent_orders({
+                    r["cid"]: r for r in rows if r["status"] not in DONE | {"prepared"}
+                })
             for r in rows:
                 if r["status"] in DONE:
                     continue
@@ -748,7 +777,9 @@ class PaperBasket:
                         )
                         continue
                 try:
-                    order = broker.get("/orders:by_client_order_id?client_order_id=" + r["cid"])
+                    order = lookup.get(r["cid"]) or broker.get(
+                        "/orders:by_client_order_id?client_order_id=" + r["cid"]
+                    )
                 except ProviderRequestError as error:
                     if error.status == 404 or error.retryable:
                         # An unacknowledged submit may still arrive. Retain the intent for lookup.
@@ -763,6 +794,8 @@ class PaperBasket:
                     avg=order["filled_avg_price"] or "0",
                 )
                 current = (r["status"], r["qty"], r["avg"])
+                if r["strategy"] in WEEKLY and r["side"] == "buy" and r["status"] not in DONE:
+                    r["weekly_claim"] = weekly_execution.weekly_claim(db, account, r, order)
                 if previous != current:
                     changed = db.execute(
                         """UPDATE paper_basket_orders SET status=?,qty=?,avg=?
@@ -774,6 +807,7 @@ class PaperBasket:
                             "SELECT status,qty,avg FROM paper_basket_orders WHERE cid=?", (r["cid"],)
                         ).fetchone()
                         r.update(dict(persisted))
+                        r.pop("weekly_claim", None)
                         continue
                     self.journal(
                         "broker",
@@ -1170,23 +1204,29 @@ class PaperBasket:
         }
         monitor_exits = exit_holdings or any(r["strategy"] in RETIRED_INTRADAY for r in pending)
         # A confirmed sale can only reduce our long exposure. Its unfilled shares
-        # still count at cost above. Unknown orders and buys must keep the global gate.
+        # still count at cost above. Only verified weekly buys can reserve independently.
         pending_exits = {(r["cid"], r["symbol"]) for r in pending
                          if r["side"] == "sell" and not r.get("unconfirmed")
                          and r["status"] in {"new", "accepted", "pending_new", "partially_filled", "pending_cancel"}}
         pending_entries = [r for r in pending if r["strategy"] in LIMIT_ENTRIES and r["side"] == "buy"]
+        clock = None
         if pending_entries:
+            clock_start = monotonic()
             clock = broker.get("/clock")
             local = instant(clock["timestamp"]).astimezone(NY)
             for order in pending_entries:
                 hours = schedule("XNYS", int(order["day"][:4])).get(order["day"])
                 if (order.get("broker_id") and order["status"] != "pending_cancel" and hours
                         and local >= hours[0] + timedelta(minutes=LIMIT_ENTRIES[order["strategy"]])):
+                    clock = None  # Recheck the time after a potentially slow cancellation.
                     if not self.request_cancel(broker, order):
                         continue
                     self.journal("worker", "Requested cancellation of expired opening limit",
                                  order["strategy"], order["symbol"], order_id=order["cid"])
-        unsafe_pending = len(pending_exits) != len(pending)
+        pending_buys = [r for r in pending if r["side"] == "buy"]
+        allow_weekly = (bool(pending_buys) and self.weekly.enabled and not self.research_only
+                        and all(r.get("weekly_claim") for r in pending_buys))
+        unsafe_pending = len(pending_exits) + (len(pending_buys) if allow_weekly else 0) != len(pending)
         if unsafe_pending and not monitor_exits:
             unknown = next((r for r in pending if r.get("unconfirmed")), None)
             detail = (
@@ -1195,23 +1235,41 @@ class PaperBasket:
             )
             return wait("orders", detail)
         self.trace.step("session", "Checking clock & orders")
-        clock_start = monotonic()
-        clock = broker.get("/clock")
+        if clock is None:
+            clock_start = monotonic()
+            clock = broker.get("/clock")
         with self.lock:
             self.market = {k: clock.get(k) for k in ("timestamp", "is_open", "next_open", "next_close")}
         if acct.get("trading_blocked") or acct.get("account_blocked"):
             raise PublicError("Alpaca paper account is blocked")
         open_orders = broker.get("/orders?status=open&limit=500")
         self.trace.detail("Market open" if clock["is_open"] else "Market closed")
+        now = instant(clock["timestamp"]).astimezone(NY)
+        claims = weekly_execution.reservations(pending_buys, open_orders, now) if allow_weekly else {}
+        if claims is None:
+            unsafe_pending = True
+            claims = {}
         unsafe_pending = unsafe_pending or any(
-            o.get("side") != "sell" or not o.get("symbol") or
-            ((o.get("client_order_id"), o["symbol"]) not in pending_exits
-             and o.get("position_intent") != "sell_to_close")
+            not (o.get("side") == "buy" and o.get("client_order_id") in claims)
+            and (o.get("side") != "sell" or not o.get("symbol") or
+                 ((o.get("client_order_id"), o["symbol"]) not in pending_exits
+                  and o.get("position_intent") != "sell_to_close"))
             for o in open_orders
         )
+        if claims:
+            # Filled cost is already in exposure. Hold the outstanding balance
+            # against both caps and spendable cash until the next reconciliation.
+            reserved = sum(claims.values(), D(0))
+            for r in pending_buys:
+                ticker_used[r["symbol"]] += claims[r["cid"]]
+                strategy_used[r["strategy"]] += claims[r["cid"]]
+            funds["remaining"] = max(D(0), funds["remaining"] - reserved)
+            funds["cash_above_reserve"] = max(D(0), funds["cash_above_reserve"] - reserved - CENT*len(claims))
+            funds["available"] = min(funds["remaining"], funds["cash_above_reserve"])
+            self.account_summary.update(available=float(funds["available"]),
+                                        remaining=float(funds["remaining"]), reserved_pending=float(reserved))
         if unsafe_pending and not monitor_exits:
             return wait("orders", "Waiting for existing account orders")
-        now = instant(clock["timestamp"]).astimezone(NY)
         day = now.date().isoformat()
         shared = self.insiders.enabled and not self.research_only
         # Research-only controls signal generation, never ownership or cash already invested.
@@ -1231,6 +1289,20 @@ class PaperBasket:
             if self.weekly.issue and self.weekly.issue != previous_issue:
                 self.note(self.weekly.issue)
             if not self.research_only and self.weekly.enabled:
+                if not clock["is_open"] and not pending and not open_orders:
+                    names = weekly_execution.warm_names(self.weekly, session, now)
+                    if names:
+                        with ThreadPoolExecutor(max_workers=4) as readers:
+                            jobs = [readers.submit(broker.get, "/assets/" + s) for s in names]
+                            for name, job in zip(names, jobs):
+                                try:
+                                    info = job.result()
+                                except ProviderRequestError:
+                                    continue  # Standard on-demand eligibility check still applies.
+                                self.weekly.assets[name] = (
+                                    info.get("status") == "active" and info.get("tradable") is True
+                                    and info.get("fractionable") is True
+                                )
                 entry_pairs = set(self.entry_plan()[1])
                 weekly_symbols = {t for s, t in entry_pairs if s in WEEKLY}
                 if self.weekly.plan.get("entry") == day and clock["is_open"]:
@@ -1262,6 +1334,10 @@ class PaperBasket:
             self.tracked_symbols = symbols
         buy_recorded = {(r["strategy"], r["symbol"]): r["status"] for r in rows
                         if r["day"] == day and r["side"] == "buy" and r["reason"] != UNSENT}
+        if claims:
+            # The exception applies only to unrelated weekly purchases. Held
+            # positions are evaluated for exits independently of entry_pairs.
+            entry_pairs = {key for key in entry_pairs if key[0] in WEEKLY}
         self.trace.step("positions", "Matching broker holdings")
         positions = {p["symbol"]: D(p["qty"]) for p in broker.get("/positions")}
         self.trace.detail(f"{len(positions)} broker positions")
@@ -1385,7 +1461,7 @@ class PaperBasket:
                     (account, day),
                 )
             }
-        if (not urgent and not sell_only and not unsafe_pending and not self.research_only
+        if (not urgent and not sell_only and not unsafe_pending and not claims and not self.research_only
                 and self.weekly.enabled and self.weekly.plan.get("entry") == day
                 and 1 <= minutes < ENTRY_MINUTES
                 and (not self.trial_seed or self.trial_seed[0] != account
@@ -1402,15 +1478,26 @@ class PaperBasket:
         if not urgent:
             self.trace.step("data", "Loading quotes & bars")
         weekly_opens = {}
+        quote_response = None
         if not (urgent or sell_only) and minutes >= 0:
             candidates = {t for s, t in entry_pairs if minutes < LIMIT_ENTRIES.get(s, 0) and t not in blocked
                           and (s, t) not in buy_recorded and quantities[s, t] <= 0}
             if candidates:
                 try:
-                    weekly_opens = self.weekly.opening_prices(broker, day, opening, now, candidates)
+                    if (isinstance(broker, Broker) and self.weekly.plan.get("entry") == day
+                            and 1 <= minutes < ENTRY_MINUTES):
+                        # Overlap read-only market requests. One thread still owns
+                        # all reconciliation, sizing, database claims and order sends.
+                        with ThreadPoolExecutor(max_workers=1) as readers:
+                            read_quotes = readers.submit(broker.quotes, list(symbols))
+                            weekly_opens = self.weekly.opening_prices(broker, day, opening, now, candidates)
+                            quote_response = read_quotes.result()
+                    else:
+                        weekly_opens = self.weekly.opening_prices(broker, day, opening, now, candidates)
                 except (ValueError, ArithmeticError, TypeError, KeyError) as error:
                     self.note(f"Weekly opening prices unavailable · {error}")
-        quote_response = {} if urgent else broker.quotes(list(symbols))
+        if quote_response is None:
+            quote_response = {} if urgent else broker.quotes(list(symbols))
         quotes = quote_response.get("quotes") if isinstance(quote_response, dict) else None
         if not isinstance(quotes, dict):
             quotes = {}

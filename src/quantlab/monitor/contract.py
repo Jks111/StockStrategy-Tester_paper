@@ -117,13 +117,20 @@ def position(row):
 
 
 def validate_fast(data, count):
-    require(type(data) is dict and set(data) == {
+    require(type(data) is dict)
+    extra = {"adjusted", "matched", "unfilled"} if "adjusted" in data else set()
+    require(set(data) == extra | {
         "phase", "polls", "recordedPolls", "paper", "control", "fast", "recorded", "unchecked"
     })
     require(data["phase"] in ("live", "provisional", "audited", "backfill"))
     for k in ("polls", "recordedPolls", "unchecked"):
         require(type(data[k]) is int and 0 <= data[k] <= 64)
-    for key in ("paper", "fast", "recorded", "control"):
+    if extra:
+        require(type(data["matched"]) is int and type(data["unfilled"]) is int)
+        require(0 <= data["unfilled"] <= data["matched"] <= count)
+    for key in ("paper", "fast", "recorded", "control", "adjusted"):
+        if key == "adjusted" and not extra:
+            continue
         row = data[key]
         if row is None and key in ("recorded","control"):
             continue

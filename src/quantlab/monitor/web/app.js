@@ -316,8 +316,11 @@ function fastComparison(report) {
   if(sim.control) box.append(line('20s model',sim.control));
   box.append(line(sim.control?'5s model':'5s provisional',sim.fast));
   if(sim.recorded) box.append(line('5s observed',sim.recorded));
+  if(sim.adjusted) box.append(line('5s with delays',sim.adjusted),
+    label('Retrospective · '+sim.matched+' paper outcomes, including '+sim.unfilled+
+      ' unfilled. Other slots use modeled fills.'));
   const diff=sim.fast.spent-sim.paper.spent;
-  box.append(div('reason',signed(diff/100)+' invested vs paper'),
+  box.append(div('reason','5s quote model vs paper · '+signed(diff/100)),
     label(sim.polls+' checks · Independent reservations · Simulation only'));
   if(sim.control) box.append(label('Same IEX and consolidated quotes for both models. '+
     (sim.recorded ? sim.recordedPolls+' actual polls.' : 'No live 5s samples.')));
