@@ -2,30 +2,50 @@
 
 ## Branches and releases
 
-| Computer | Branch | Upstream | Purpose |
+| Checkout | Branch | Upstream | Purpose |
 |---|---|---|---|
-| Development desktop | `dev` | `origin/dev` | Develop, test and push verified changes. Keep both workers stopped. |
-| Dedicated laptop | `main` | `origin/main` | Run the released app and paper worker. Update only from `origin/main`. |
+| Desktop development | `dev` | `origin/dev` | Develop, test and push verified changes. Keep both workers stopped. |
+| Laptop development | `dev` | `origin/dev` | Develop, test and push from a separate clone. Keep both workers stopped. |
+| Laptop paper trading | `main` | `origin/main` | Run the released app and paper worker. Update only from `origin/main`. |
 
 **Merge `dev` into `main` only when the user explicitly requests that release.** This rule covers fast-forwards and direct pushes to `main`. It is normal for `dev` to be ahead. A request to update the laptop uses the existing release on `main`. Publishing a release does not authorize a laptop update or restart.
 
-On the laptop, check `git status -sb` for `main...origin/main`. If it still uses `dev`, preserve local changes and switch to `main` during an approved maintenance window, even if the commits match. Never switch branches under a running worker. Test the fetched `origin/main` commit separately, back up the stopped laptop's ledger and plans, then fast-forward local `main` to that tested commit. Stop and review any divergence. Verify paper permission, positions and open orders before an authorized restart.
+In the **laptop paper checkout**, check `git status -sb` for `main...origin/main`. If that installation still uses `dev`, preserve local changes and switch it to `main` during an approved maintenance window. Leave the separate development clone on `dev`. Never switch branches under a running worker. Test the fetched `origin/main` commit separately, back up the stopped laptop's ledger and plans, then fast-forward local `main` to that tested commit. Stop and review any divergence. Verify paper permission, positions and open orders before an authorized restart.
+
+## Development on both PCs
+
+On the laptop, leave the existing paper installation in place. Create a separate clone in a sibling folder. Run these setup commands once from the parent folder, with a new destination name. Stop on any error.
+
+```powershell
+if (Test-Path -LiteralPath .\QuantLab-dev) { throw 'Choose a new development folder' }
+git clone --branch dev https://github.com/Jks111/StockStrategy-Tester_paper.git QuantLab-dev
+if ($LASTEXITCODE -ne 0) { throw 'Development clone failed' }
+Set-Location -LiteralPath .\QuantLab-dev -ErrorAction Stop
+git config --local quantlab.machineRole development
+Set-Content -LiteralPath .quantlab-mode -Value development -Encoding ascii
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --require-hashes -r requirements-dev.txt
+```
+
+Verify `git status -sb` shows `dev...origin/dev` and the local Git role is `development`. Never copy the paper checkout's `.env`, `.quantlab-mode`, `.venv` or `var/` into the development folder. Both laptop clones have the same hostname, so copying the paper permission would enable trading in the wrong folder. Use a separate port for the development dashboard, for example `.\.venv\Scripts\python.exe run.py serve --port 8766 --open` if free. Verify the development banner and keep both workers stopped there.
+
+On either PC, fetch `origin/dev` before editing and before pushing. When the checkout is clean and only behind, use `git merge --ff-only origin/dev`. If both PCs have commits, preserve local work, integrate the other PC's changes and test the combined result. Push verified work to `origin/dev` without force. Coordinate overlapping edits directly. Git shares committed code and documentation. Local datasets, plans and SQLite records remain separate.
 
 ## One computer per paper account
 
-Run the automatic worker only on the dedicated laptop. Use the development desktop for code, backtests and simulated orders with a mock broker. The laptop holds the current strategy ledger. Git does not synchronize `var/`.
+Run the automatic worker only in the laptop's paper checkout on `main`. Its ledger records strategy ownership. Use mock brokers for development on both PCs.
 
 The dashboard lock covers one local workspace. Two computers can both connect to the same Alpaca paper account. Each calculates its remaining budget from its own ledger. Matching client order IDs help track identical requests, but distinct orders can spend overlapping budgets. An unexplained position mismatch can block a ticker and delay its exit.
 
-If both workers run accidentally, stop monitoring on the desktop immediately. Stopping leaves submitted orders and positions in place. Check Alpaca's open orders and recent fills against both journals and the laptop's strategy quantities. If ownership or pending orders are unclear, pause automation on the laptop while reconciling and monitor open exposure directly. Preserve both ledgers. Do not copy one database over the other or retry orders blindly. Resume only on the laptop after reconciliation.
+If two paper workers run accidentally, stop monitoring in the unintended checkout immediately. Stopping leaves submitted orders and positions in place. Check Alpaca's open orders and recent fills against both journals and the paper checkout's strategy quantities. If ownership or pending orders are unclear, pause automation while reconciling and monitor open exposure directly. Preserve both ledgers. Do not copy one database over the other or retry orders blindly. Resume only in the laptop's paper checkout after reconciliation.
 
 ## Enable the dedicated laptop
 
 **Upgrade note.** On the dedicated laptop, create the local permission before the first restart with this version. An already running older worker continues under its existing code. Updating a checkout does not migrate open positions or start a worker. Keep the laptop's current ledger and dated plans.
 
-The application reads `.quantlab-mode` beside `run.py`. A missing, unreadable, malformed or mismatched file defaults to development mode. The desktop uses `development`. Never transfer this file with a backup. Git ignores it. The Git role in `AGENTS.md` is a reminder for Codex, separate from the application check.
+The application reads `.quantlab-mode` beside `run.py`. A missing, unreadable, malformed or mismatched file defaults to development mode. Both development clones use `development`. Never transfer this file with a backup. Git ignores it. The Git role in `AGENTS.md` is a reminder for Codex, separate from the application check.
 
-On the **dedicated laptop only**, run this once from the project root. It creates a new file without overwriting an existing setting.
+Only in the **laptop paper checkout on `main`**, verify the project path and run this once from the project root. It creates a new file without overwriting an existing setting.
 
 ```powershell
 .\.venv\Scripts\python.exe -c "import socket; from pathlib import Path; Path('.quantlab-mode').open('x', encoding='utf-8').write('paper:' + socket.gethostname())"
@@ -33,9 +53,9 @@ On the **dedicated laptop only**, run this once from the project root. It create
 
 The file must contain `paper:<this computer's hostname>`. This prevents accidental activation on a computer with a different name. It is a local safeguard, not an account-wide lock. Keep credentials private. A renamed laptop needs its permission reviewed. Never change modes during an active session. Removing the permission prevents further orders, including protective exits and cancellations. It leaves existing positions and pending orders at Alpaca.
 
-Before starting, check that only the dedicated laptop has permission and reconcile holdings and pending orders. If the development banner appears, keep the worker stopped and verify the host and file. The permission only unlocks the controls. Starting a worker still requires an explicit action.
+Before starting, check that only the laptop paper checkout has permission and reconcile holdings and pending orders. If the development banner appears, keep the worker stopped and verify the checkout, host and file. The permission only unlocks the controls. Starting a worker still requires an explicit action.
 
-Development mode permits backtests, simulated replays, market downloads, watchlist configuration and read-only broker requests. It blocks both dashboard workers, `paper-worker --once`, `paper-share --submit`, and all QuantLab broker submissions and cancellations. A stopped desktop dashboard cannot report the laptop's current monitoring status.
+Development mode permits backtests, simulated replays, market downloads, watchlist configuration and read-only broker requests. It blocks both dashboard workers, `paper-worker --once`, `paper-share --submit`, and all QuantLab broker submissions and cancellations. Development dashboards show local history and cannot report the paper checkout's current monitoring status.
 
 ## Automatic paper portfolio
 
