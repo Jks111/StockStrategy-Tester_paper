@@ -24,6 +24,7 @@
       "base": "43160b19bf22599bab944f0896963823d2ab4320",
       "branch": "codex/laptop-5-sync-main",
       "clone": "36e559128855420dbafdef5363b92632",
+      "commit": "3e566c923e7ee352e2141410de40a1d622cec9d9",
       "files": [
         "docs/PAPER_WORKER_GUIDE.md",
         "docs/QUANTLAB_EXPERIMENT_LOG.md",
@@ -65,11 +66,11 @@
         "tests/paper/weekly-results.test.cjs"
       ],
       "issue": 5,
-      "note": "Resolved worker guide overlap. Application matches main. Nine JavaScript tests passed. Running full Python suite and Ruff.",
+      "note": "Merged main through 8d60470 and retained development coordination. Application files match the release. Full Python suite, Ruff and nine JavaScript tests passed. No deployment.",
       "pc": "laptop",
-      "state": "testing",
+      "state": "done",
       "title": "Merge main release 8d60470 into dev",
-      "updated": "2026-12-28T22:50:35+00:00"
+      "updated": "2026-12-28T22:53:07+00:00"
     }
   },
   "version": 1
