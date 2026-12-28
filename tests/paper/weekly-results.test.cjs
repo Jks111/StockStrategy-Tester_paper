@@ -22,6 +22,9 @@ function node(){
 const slots=['filled','filled','band','quote','opening','canceled','partial','pending','unknown']
   .map((reason,i)=>({symbol:'X'+i, arm:'weekly_adaptive',reason}));
 const weekly={day:'2026-12-28',closed:true,slots};
+const simulation={phase:'backfill',polls:48,recordedPolls:0,planned:9,
+  paper:{fills:3,spent:105000},control:{fills:5,spent:170000},fast:{fills:7,spent:225000},
+  available:500000,day:weekly.day,plan:'fixture',rows:[],unchecked:2};
 const source=name=>fs.readFileSync(path.join(__dirname,'../../src/quantlab',name),'utf8');
 
 test('phone overview splits missed slots, partial and pending and labels open window',()=>{
@@ -35,12 +38,18 @@ test('phone overview splits missed slots, partial and pending and labels open wi
   assert.match(text,/1 · Order canceled unfilled/);
   assert.match(text,/X4 \(Adaptive\)/);
   assert.match(ctx.weeklyCard({...weekly,closed:false}).valueText,/5 waiting/);
+  const report=ctx.fastComparison({...weekly,simulation}).valueText;
+  assert.match(report,/Historical replay/);
+  assert.match(report,/20s model/);
+  assert.match(report,/5s model/);
+  assert.match(report,/No live 5s samples/);
 });
 
 test('laptop report uses paper outcomes and clears the previous view',()=>{
   const nodes={};
-  const ctx=vm.createContext({document:{getElementById:id=>nodes[id]??=node(),createElement:node}});
-  vm.runInContext(source('ui/weekly-observation.js').replace('return {refresh};','return {showBuys,clearBuys};'),ctx);
+  const ctx=vm.createContext({usd:new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}),
+    document:{getElementById:id=>nodes[id]??=node(),createElement:node}});
+  vm.runInContext(source('ui/weekly-observation.js').replace('return {refresh};','return {showBuys,clearBuys,fastView};'),ctx);
   const panel=vm.runInContext('weeklyObservation',ctx);
   panel.showBuys(weekly);
   assert.match(nodes['wb-summary'].textContent,/2 \/ 9 filled · 1 partial · 1 pending · 5 missed/);
@@ -49,4 +58,10 @@ test('laptop report uses paper outcomes and clears the previous view',()=>{
   panel.clearBuys('Unavailable');
   assert.equal(nodes['wb-rows'].children.length,0);
   assert.equal(nodes['wb-details'].hidden,true);
+  const comparison={day:weekly.day,plan:'fixture',paper_fills:3,paper_spent:105000,rows:[]};
+  panel.fastView({simulation,comparison});
+  assert.equal(nodes['fast-books'].children.length,3);
+  assert.match(nodes['fast-note'].textContent,/1,200.00 more/);
+  panel.fastView({simulation,comparison:{...comparison,plan:'unrelated'}});
+  assert.equal(nodes['fast-data'].hidden,true);
 });

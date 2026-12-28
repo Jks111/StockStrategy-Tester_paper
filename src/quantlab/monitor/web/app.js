@@ -304,6 +304,30 @@ function weeklyCard(report) {
   return details;
 }
 
+function fastComparison(report) {
+  const sim=report.simulation;
+  const stage = {live:'Live IEX samples',provisional:'Awaiting quote audit',
+    audited:'Audited replay',backfill:'Historical replay'}[sim.phase];
+  const box=el('section','fastComparison',heading('5s simulation',label(stage)));
+  box.append(div('pair',label(report.day+' · Weekly entries'),label('Fills · Invested')));
+  const line=(name,r)=>div('pair',text('',name),
+    el('strong','',r.fills+'/'+report.slots.length+' · '+cash(r.spent/100)));
+  box.append(line('Paper worker',sim.paper));
+  if(sim.control) box.append(line('20s model',sim.control));
+  box.append(line(sim.control?'5s model':'5s provisional',sim.fast));
+  if(sim.recorded) box.append(line('5s observed',sim.recorded));
+  const diff=sim.fast.spent-sim.paper.spent;
+  box.append(div('reason',signed(diff/100)+' invested vs paper'),
+    label(sim.polls+' checks · Independent reservations · Simulation only'));
+  if(sim.control) box.append(label('Same IEX and consolidated quotes for both models. '+
+    (sim.recorded ? sim.recordedPolls+' actual polls.' : 'No live 5s samples.')));
+  else box.append(label('Preliminary IEX fills. Consolidated review follows the entry window.'));
+  if(sim.unchecked) box.append(label('Fractional eligibility unverified for '+sim.unchecked+' simulated orders.'));
+  if(sim.fast.net!=null && sim.paper.net!=null) box.append(div('reason',
+    'Bid-marked net · Paper '+signed(sim.paper.net/100)+' · 5s '+signed(sim.fast.net/100)));
+  return box;
+}
+
 function overview() {
   const notice = data.activity.find(e=>alerts.has(e.action));
   const worker = el('section','worker',heading('Worker',label('Received '+clock(received))),
@@ -317,7 +341,9 @@ function overview() {
       label(dateTime(notice.time)),text('chev','›'));
     worker.append(link);
   }
-  return div('dashboard',hero(),data.weekly ? weeklyCard(data.weekly) : '',holdings(true),worker,activity(true));
+  const weekly=data.weekly;
+  return div('dashboard',hero(),weekly ? div('weeklyArea',weeklyCard(weekly),
+    weekly.simulation ? fastComparison(weekly) : '') : '',holdings(true),worker,activity(true));
 }
 
 function render() {

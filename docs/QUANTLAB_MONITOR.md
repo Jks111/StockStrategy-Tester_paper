@@ -23,6 +23,34 @@ An unfilled cancellation is separate from a skipped entry. A check describes one
 Open orders may prevent more checks. The phone receives only the date, window status,
 strategy code, symbol and a fixed outcome code. If a valid plan is unavailable the card
 is omitted. The laptop Worker page also lets you select earlier saved observations.
+
+### Five-second entry simulation
+
+The independent **QuantLab Five Second Simulation** sign-in task runs
+`scripts/fast_shadow.py --run` with the project interpreter and `-I -S -B`.
+It does not wake the machine or launch QuantLab. Pausing weekly observation
+suspends it. The task only reads the scoped local activity, saved plans, weekly
+observations and ledger, and requests quotes and bars from the market-data host.
+Its files live under `var/bc-shadow`. The monitor displays the latest matched
+summary. The laptop Worker page shows each slot after a normal server launch.
+The dated HTML report can be opened locally without restarting a running session.
+
+On the first exchange day of each week, it prepares at 09:30:40 New York
+and targets 48 IEX observations from 09:31:00 through 09:34:55. A slow request
+can skip a check. Only an unmodified pre-entry budget and matching plan can
+produce a comparison. The simulator reserves pending purchases against the
+shared balance, strategy, ticker and order limits. Another symbol can still
+qualify. Original slot sizes and the opening price band remain in force.
+
+Sampled fills are provisional. After the weekly observer saves the delayed
+consolidated quote audit, the simulator compares fixed 20s and 5s clocks using
+the same historical IEX data and consolidated depth. A separate observed-timing
+row uses only the live samples actually captured. Backfills have no live samples.
+Historical timestamps omit data-delivery latency. The simulated order model
+cannot establish actual fills or fractional eligibility. Bid-marked net uses
+common available marks, 8 bp per side and a cent per side. Missing marks leave
+net unavailable. The comparison is for weekly entries and excludes other sleeves.
+Do not treat differences from actual paper fills as effects of polling alone.
 Holdings and P&L reflect the paper worker ledger and its recorded bids. Reconciliation
 can lag the broker. An unscoped worker shows unavailable holdings.
 

@@ -116,12 +116,31 @@ def position(row):
     require(re.fullmatch(r"[\w .·/$()+%&,:×–—-]{1,100}", row["strategy"]))
 
 
+def validate_fast(data, count):
+    require(type(data) is dict and set(data) == {
+        "phase", "polls", "recordedPolls", "paper", "control", "fast", "recorded", "unchecked"
+    })
+    require(data["phase"] in ("live", "provisional", "audited", "backfill"))
+    for k in ("polls", "recordedPolls", "unchecked"):
+        require(type(data[k]) is int and 0 <= data[k] <= 64)
+    for key in ("paper", "fast", "recorded", "control"):
+        row = data[key]
+        if row is None and key in ("recorded","control"):
+            continue
+        require(type(row) is dict and set(row) == {"fills","spent","net"})
+        require(type(row["fills"]) is int and 0 <= row["fills"] <= count)
+        require(type(row["spent"]) is int and 0 <= row["spent"] <= 100_000_000)
+        require(row["net"] is None or (type(row["net"]) is int and abs(row["net"]) <= 100_000_000))
+
+
 def validate_weekly(report):
-    require(type(report) is dict and set(report) == {"day", "closed", "slots"})
+    require(type(report) is dict and set(report) - {"simulation"} == {"day", "closed", "slots"})
     require(re.fullmatch(r"\d{4}-\d\d-\d\d", report["day"]))
     datetime.strptime(report["day"], "%Y-%m-%d")
     require(type(report["closed"]) is bool)
     require(type(report["slots"]) is list and 0 < len(report["slots"]) <= 64)
+    if "simulation" in report:
+        validate_fast(report["simulation"], len(report["slots"]))
     seen = set()
     for r in report["slots"]:
         require(type(r) is dict and set(r) == {"arm", "symbol", "reason"})

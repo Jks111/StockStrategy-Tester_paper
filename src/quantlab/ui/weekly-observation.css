@@ -1,4 +1,9 @@
 #weekly-observation { margin-top: 16px }
+#fast-panel [hidden] {display:none}
+#fast-panel table {width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}
+#fast-phase {color:var(--up);font-size:14px}
+#fast-books tr.highlight {color:var(--up);font-weight:600}
+#fast-panel summary {cursor:pointer}
 #weekly-buys [hidden] {display:none}
 #weekly-buys summary {cursor:pointer}
 #wb-summary {font-variant-numeric:tabular-nums;line-height:1.55}

@@ -39,7 +39,7 @@ def quote_limit(mode, opening, first_close, last, ask, second):
     """The slow path uses only the last *completed* minute at this poll."""
     if second < 60 or second >= CUTOFF or not within_open_band(opening, ask):
         return None
-    if mode == "original":
+    if mode in ("original", "fast"):
         return weekly_limit(opening)
     if not last:
         return None

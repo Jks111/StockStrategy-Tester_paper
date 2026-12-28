@@ -188,7 +188,55 @@ const weeklyObservation = (() => {
       if (run===serial) clearBuys('Could not verify the account’s weekly journal. Reload to retry.');
     }
   }
+  function fastView(data) {
+    const el = key => document.getElementById('fast-'+key);
+    const r=data.simulation, c=data.comparison;
+    el('data').hidden=true;
+    el('phase').textContent='Simulation only';
+    el('books').replaceChildren();
+    el('rows').replaceChildren();
+    if (!r || r.day!==c?.day || r.plan!==c.plan) {
+      el('note').textContent=!('simulation' in data) && c ?
+        'This dashboard session predates the 5s display. The separate observer can run now. See the private monitor or local comparison report until your next normal QuantLab launch.' :
+        'Waiting for a matching weekly plan and market data. Observation follows the weekly comparison setting.';
+      return;
+    }
+    const stage={backfill:'Historical replay',live:'Live IEX samples',provisional:'Awaiting quote audit',audited:'Audited replay'};
+    el('phase').textContent=r.day+' · '+stage[r.phase];
+    const delta=r.fast.spent-c.paper_spent;
+    el('note').textContent=(delta===0?'5s model and paper invested the same amount. ':
+      '5s model invested '+dollars(Math.abs(delta))+(delta<0?' less':' more')+
+      ' than paper. ')+(r.control?'Difference vs 20s model · '+dollars(r.fast.spent-r.control.spent)+'. ':'')+
+      'Independent reservations · Simulation only';
+    function add(key,values,highlight=false) {
+      const tr=el(key).insertRow();
+      if (highlight) tr.className='highlight';
+      for (const v of values) tr.insertCell().textContent=v;
+    }
+    function book(name,b,highlight=false) {
+      if (b) add('books',[name,b.fills+' / '+r.planned,dollars(b.spent),
+        r.available ? (b.spent*100/r.available).toFixed(1)+'%' : '—',dollars(b.net)],highlight);
+    }
+    book('Paper worker',{fills:c.paper_fills,spent:c.paper_spent,net:c.paper_net});
+    book('20s · same quotes',r.control);
+    book(r.control?'5s · same quotes':'5s · provisional',r.fast,true);
+    book('5s · observed timing',r.recorded);
+    el('context').textContent=r.polls+' checks · '+dollars(r.available)+' available for weekly entries · '+
+      (r.control?'Both replays use completed IEX bars, IEX asks and delayed consolidated fills. '+
+        (r.recorded?r.recordedPolls+' live polls captured. ':'No live 5s samples. '):'Preliminary IEX fills. ')+
+      (r.unchecked?'Fractional eligibility unverified for '+r.unchecked+' simulated orders. ':'')+
+      'Net uses common closing bids and estimated costs when all prices are available.';
+    const time=t=>t==null?'—':new Date((34200+t)*1000).toISOString().slice(11,19);
+    const order=new Map(c.rows.map(v=>[v.arm+'/'+v.symbol,v.actual]));
+    for (const x of r.rows) {
+      const actual=order.get(x.arm+'/'+x.symbol)||{};
+      add('rows',[x.symbol,basket?.weekly?.names?.[x.arm]||x.arm,dollars(actual.spent||0),
+        dollars(x.simulated),price(actual.avg),price(x.avg),time(x.decision),reasons[x.status]||x.status]);
+    }
+    el('data').hidden=false;
+  }
   function render(data) {
+    fastView(data);
     enabled = data.enabled;
     toggle.textContent = enabled ? 'Pause observation' : 'Resume observation';
     toggle.disabled = false;
@@ -256,6 +304,7 @@ const weeklyObservation = (() => {
       select.value = '';
       get('content').hidden = true;
       clearBuys('Weekly paper records unavailable. Retrying…');
+      fastView({});
       get('state').textContent = error.status === 404 ?
         'Restart QuantLab when safe to load observation support.' : 'Unable to load the comparison. Retrying…';
     } finally {

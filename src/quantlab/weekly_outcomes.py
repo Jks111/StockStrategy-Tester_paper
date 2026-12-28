@@ -7,7 +7,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
-from .monitor.contract import WEEKLY_ARMS, validate_weekly
+from .monitor.contract import WEEKLY_ARMS, validate_fast, validate_weekly
 
 MESSAGES = {
     "Waiting for a fresh quote": "quote",
@@ -71,6 +71,51 @@ def summarize(db, account, session, now):
     return report
 
 
+def fast_result(root, account, day, plan):
+    if not account or not re.fullmatch(r"\d{4}-\d\d-\d\d", day):
+        return None
+    scope = hashlib.sha256(json.dumps(account, sort_keys=True).encode()).hexdigest()
+    path = root / "bc-shadow" / scope / f"{day}.json"
+    try:
+        if path.stat().st_size > 150_000:
+            return None
+        result = json.loads(path.read_bytes())
+        if result["version"] == "bc-033-v1" and result["day"] == day and result["plan"] == plan:
+            return result
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def projection(result, slots):
+    if not result:
+        return None
+    try:
+        if {(r["arm"], r["symbol"]) for r in result["rows"]} != {
+            (r["arm"], r["symbol"]) for r in slots
+        }:
+            return None
+        brief = {
+            k: result[k]
+            for k in (
+                "phase",
+                "polls",
+                "recordedPolls",
+                "unchecked",
+                "control",
+                "paper",
+                "fast",
+                "recorded",
+            )
+        }
+        validate_fast(brief, len(slots))
+        if brief["paper"]["fills"] != sum(r["reason"] in ("filled", "partial") for r in slots):
+            return None
+        return brief
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
 def read_weekly(db, account, root, day=None, now=None):
     """Use only the active account's saved observation, even if another is newer."""
     if not account:
@@ -88,7 +133,11 @@ def read_weekly(db, account, root, day=None, now=None):
         session = json.loads(path.read_bytes())
         if session["day"] != day or not set(session["seed"]["picks"]) <= WEEKLY_ARMS:
             return None
-        return summarize(db, account, session, now or datetime.now(timezone.utc))
+        report = summarize(db, account, session, now or datetime.now(timezone.utc))
+        sim = projection(fast_result(root, account, day, session.get("plan")), report["slots"])
+        if sim:
+            report["simulation"] = sim
+        return report
     except (
         OSError,
         sqlite3.Error,
