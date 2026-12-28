@@ -7,7 +7,7 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ### [#6](https://github.com/Jks111/StockStrategy-Tester_paper/issues/6) · Test weekly data gaps, entry bands and execution policies
 
-laptop · **working** · 2026-12-28T23:09:27+00:00 · codex/laptop-6-weekly-execution
+laptop · **working** · 2026-12-28T23:09:32+00:00 · codex/laptop-6-weekly-execution
 
 Paths: docs/research/WEEKLY_EXECUTION_034.md, scripts/experiments/weekly_execution_034.html, scripts/experiments/weekly_execution_034.py, tests/test_execution_034.py
 
@@ -16,6 +16,8 @@ Study 034 — Using consolidated data only when missing, changing asymmetric ent
 Data: 001-019 frozen prices, IEX 5c942c1f805c, SIP 9b875e8ec7c5, quote+open dcdcea803960a1f2549423450a8b7bae124cd8e2e78acc4db668ee651f867834; 033 BC paths feb20bd6616c.
 
 Assumptions: 2025-01-02 through 2026-12-11. Shared $10,000, 8bp plus $0.01 each side, five phases. Require higher median net, utilization and fills and <=110% drawdown vs BC in both years and pooled, plus cost, latency and liquidity stress gains. Exploratory only.
+
+Verified frozen inputs and all five 033 control offsets. Running 120 combinations and four stress cases offline.
 
 ## History
 

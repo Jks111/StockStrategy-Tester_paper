@@ -87,10 +87,11 @@
       ],
       "hypothesis": "Using consolidated data only when missing, changing asymmetric entry bands and retrying unresolved weekly limits may raise fills and net profit without excessive drawdown under five-second independent checks.",
       "issue": 6,
+      "note": "Verified frozen inputs and all five 033 control offsets. Running 120 combinations and four stress cases offline.",
       "pc": "laptop",
       "state": "working",
       "title": "Test weekly data gaps, entry bands and execution policies",
-      "updated": "2026-12-28T23:09:27+00:00"
+      "updated": "2026-12-28T23:09:32+00:00"
     }
   },
   "version": 1
