@@ -7,9 +7,11 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ### [#5](https://github.com/Jks111/StockStrategy-Tester_paper/issues/5) · Merge main release 8d60470 into dev
 
-laptop · **working** · 2026-12-28T22:49:38+00:00 · codex/laptop-5-sync-main
+laptop · **testing** · 2026-12-28T22:50:35+00:00 · codex/laptop-5-sync-main
 
 Paths: docs/PAPER_WORKER_GUIDE.md, docs/QUANTLAB_EXPERIMENT_LOG.md, docs/QUANTLAB_MONITOR.md, pyproject.toml, scripts/fast_shadow.py, scripts/paper_monitor.py, src/quantlab/cli.py, src/quantlab/fast_report.py, src/quantlab/fast_shadow.py, src/quantlab/monitor/__init__.py, src/quantlab/monitor/contract.py, src/quantlab/monitor/demo.py, src/quantlab/monitor/guard.py, src/quantlab/monitor/viewer.py, src/quantlab/monitor/web/app.js, src/quantlab/monitor/web/icon.png, src/quantlab/monitor/web/index.html, src/quantlab/monitor/web/manifest.webmanifest, src/quantlab/monitor/web/style.css, src/quantlab/monitor/web/sw.js, src/quantlab/monitor_export.py, src/quantlab/monitor_paper.py, src/quantlab/paper_basket.py, src/quantlab/ui/index.html, src/quantlab/ui/weekly-observation.css, src/quantlab/ui/weekly-observation.js, src/quantlab/weekly_execution.py, src/quantlab/weekly_latency.py, src/quantlab/weekly_outcomes.py, src/quantlab/weekly_trial.py, src/quantlab/weekly_watch.py, src/quantlab/worker_weekly.py, tests/paper/monitor.test.cjs, tests/paper/test_fast_shadow.py, tests/paper/test_monitor.py, tests/paper/test_weekly_outcomes.py, tests/paper/test_worker_weekly.py, tests/paper/weekly-results.test.cjs
+
+Resolved worker guide overlap. Application matches main. Nine JavaScript tests passed. Running full Python suite and Ruff.
 
 ## History
 

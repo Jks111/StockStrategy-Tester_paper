@@ -65,10 +65,11 @@
         "tests/paper/weekly-results.test.cjs"
       ],
       "issue": 5,
+      "note": "Resolved worker guide overlap. Application matches main. Nine JavaScript tests passed. Running full Python suite and Ruff.",
       "pc": "laptop",
-      "state": "working",
+      "state": "testing",
       "title": "Merge main release 8d60470 into dev",
-      "updated": "2026-12-28T22:49:38+00:00"
+      "updated": "2026-12-28T22:50:35+00:00"
     }
   },
   "version": 1
