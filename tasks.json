@@ -118,10 +118,11 @@
         "tests/paper/weekly-results.test.cjs"
       ],
       "issue": 7,
+      "note": "Order safeguards and 25 weekly tests passing. Verifying observer and monitor consistency.",
       "pc": "desktop",
       "state": "working",
       "title": "Protect order reconciliation and correct weekly monitoring and replay",
-      "updated": "2026-12-28T23:11:12+00:00"
+      "updated": "2026-12-28T23:14:26+00:00"
     }
   },
   "version": 1
