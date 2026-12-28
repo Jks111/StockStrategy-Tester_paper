@@ -1,5 +1,12 @@
 # QuantLab workspace
 
+## Branch and release policy
+
+- **Development desktop** — Work on `dev` tracking `origin/dev`. After each stable update, run the relevant checks, review the staged diff, commit the verified changes and push to `origin/dev`. Confirm the remote commit and report it. If checks or publishing fail, report what remains unpushed.
+- **Dedicated laptop** — Run QuantLab from `main` tracking `origin/main`. Use only released code from `origin/main` for laptop updates. Keep development, commits, merges between branches and pushes on the desktop. Follow the [laptop update guidance](docs/PAPER_WORKER_GUIDE.md#branches-and-releases).
+- **Merge `dev` into `main` only when the user explicitly requests that release.** This includes fast-forwards and direct pushes of development commits to `main`. Approval applies to one release. Passing tests, publishing to `dev` or updating the laptop never authorizes a merge. A merge alone does not authorize deployment or a worker restart.
+- Check the current branch and upstream before making changes. Preserve concurrent work and keep unrelated files, credentials, local data and account exports out of commits. Never force-push.
+
 ## Where the worker runs
 
 The dedicated laptop is the only computer authorized to run the Alpaca paper worker. Its local ledger is the source of truth for strategy ownership. The original desktop is for development only.
@@ -20,4 +27,3 @@ The layout changed on 2026-12-15. If an earlier chat uses a flat script, test or
 - For a research cycle, read [the experiment log](docs/QUANTLAB_EXPERIMENT_LOG.md) and review saved trials first. Follow its current mandate and append evidence, rejected variants and next decisions. Keep research in simulation unless the user authorizes a paper change.
 - For worker tasks, start with [the worker guide](docs/PAPER_WORKER_GUIDE.md). Preserve running services, orders, capital settings and deployments unless the user asks to change them. Keep local credentials in `.env` and preserve `var/`, including the database and dated plans.
 - Run `.\.venv\Scripts\python.exe -B -m unittest discover -s tests` for the full suite. Use `.\.venv\Scripts\ruff.exe check scripts tests` for script and test lint. The sample sweep writes to the configured database.
-- After each stable update, run the relevant checks, review the staged diff, commit the verified changes and push to the current branch's GitHub upstream (normally `origin/dev`). Confirm the remote commit and report it. Keep unrelated work, credentials, local data and account exports out of commits. Preserve concurrent changes and never force-push. If checks or publishing fail, report what remains unpushed.

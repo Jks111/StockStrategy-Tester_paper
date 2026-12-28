@@ -1,5 +1,16 @@
 # Run the QuantLab worker on Windows
 
+## Branches and releases
+
+| Computer | Branch | Upstream | Purpose |
+|---|---|---|---|
+| Development desktop | `dev` | `origin/dev` | Develop, test and push verified changes. Keep both workers stopped. |
+| Dedicated laptop | `main` | `origin/main` | Run the released app and paper worker. Update only from `origin/main`. |
+
+**Merge `dev` into `main` only when the user explicitly requests that release.** This rule covers fast-forwards and direct pushes to `main`. It is normal for `dev` to be ahead. A request to update the laptop uses the existing release on `main`. Publishing a release does not authorize a laptop update or restart.
+
+On the laptop, check `git status -sb` for `main...origin/main`. If it still uses `dev`, preserve local changes and switch to `main` during an approved maintenance window, even if the commits match. Never switch branches under a running worker. Test the fetched `origin/main` commit separately, back up the stopped laptop's ledger and plans, then fast-forward local `main` to that tested commit. Stop and review any divergence. Verify paper permission, positions and open orders before an authorized restart.
+
 ## One computer per paper account
 
 Run the automatic worker only on the dedicated laptop. Use the development desktop for code, backtests and simulated orders with a mock broker. The laptop holds the current strategy ledger. Git does not synchronize `var/`.
@@ -28,7 +39,7 @@ Development mode permits backtests, simulated replays, market downloads, watchli
 
 ## Automatic paper portfolio
 
-1. Start QuantLab on dev. Open Worker and find **Automated Alpaca paper portfolio**.
+1. Start QuantLab from `main` on the dedicated laptop. Open Worker and find **Automated Alpaca paper portfolio**.
 2. Review the four weekly baskets and the AAPL, AMZN and SPY signals for mean reversion and Friday overnight. The automatic portfolio uses up to $10,000 across all strategies. The default 10% reserve leaves $9,000 for holdings at cost. The account panel also shows the full Alpaca paper balance separately.
 3. Click **Start automatic paper trading** to enable simulated broker orders. No market orders are submitted outside regular trading hours. Keep the PC awake and at least one QuantLab tab open. Closing the last tab stops both workers and the server after a four-second refresh window. **Quit QuantLab** requests shutdown across all tabs immediately. To keep monitoring after closing the browser, launch a fresh server with `run.py serve --open --keep-running`.
 4. Check recent order statuses and fills in Worker and the Alpaca paper dashboard. Prices are observed periodically. Stops and session boundaries cannot guarantee a fill at the observed price. Ordinary Overnight, $5 Profit Target and Range Leaders manage existing positions only. If old holdings exceed the budget, buys wait until confirmed exits free room. Delayed exits can cause the weekly entry window to be missed.
@@ -186,17 +197,16 @@ Reuse the same request ID to check or recover the order after restarting the com
 
 ## Command-line signal observation
 
-The worker on dev observes a typed watchlist of up to 30 US tickers with the opening five-minute EMA strategy. It records decisions in SQLite. It cannot allocate the Alpaca $100,000 balance, place paper orders, or track fills. A decision is an observation, not a trade.
+On the dedicated laptop, the command-line worker observes a watchlist of up to 30 US tickers using the opening five-minute EMA strategy. It records signals in SQLite without placing orders or tracking fills.
 
-1. Open PowerShell in the project folder. Confirm the branch and available commands:
+1. Open PowerShell in the laptop's QuantLab project folder and check the branch and available commands.
 
    ```powershell
-   Set-Location "$HOME\Documents\ChatGPT\Trading bot demo"
-   git branch --show-current
+   git status -sb
    .\.venv\Scripts\python.exe run.py paper-worker --help
    ```
 
-   Expect `dev` and the options `--configure` and `--once`. The dashboard and its launcher are optional.
+   Expect `main...origin/main` and the options `--configure` and `--once`. The dashboard and its launcher are optional.
 
 2. Use the Alpaca paper credentials you already saved in the local `.env` file. Keep the key ID and secret out of screenshots, terminal output, chat and Git. If a secret is exposed, revoke it in Alpaca and replace it locally.
 
