@@ -71,6 +71,25 @@
       "state": "done",
       "title": "Merge main release 8d60470 into dev",
       "updated": "2026-12-28T22:53:07+00:00"
+    },
+    "6": {
+      "assumptions": "2025-01-02 through 2026-12-11. Shared $10,000, 8bp plus $0.01 each side, five phases. Require higher median net, utilization and fills and <=110% drawdown vs BC in both years and pooled, plus cost, latency and liquidity stress gains. Exploratory only.",
+      "base": "3e566c923e7ee352e2141410de40a1d622cec9d9",
+      "branch": "codex/laptop-6-weekly-execution",
+      "clone": "36e559128855420dbafdef5363b92632",
+      "cycle": "034",
+      "datasets": "001-019 frozen prices, IEX 5c942c1f805c, SIP 9b875e8ec7c5, quote+open dcdcea803960a1f2549423450a8b7bae124cd8e2e78acc4db668ee651f867834; 033 BC paths feb20bd6616c.",
+      "files": [
+        "docs/research/WEEKLY_EXECUTION_034.md",
+        "scripts/experiments/weekly_execution_034.py",
+        "tests/test_execution_034.py"
+      ],
+      "hypothesis": "Using consolidated data only when missing, changing asymmetric entry bands and retrying unresolved weekly limits may raise fills and net profit without excessive drawdown under five-second independent checks.",
+      "issue": 6,
+      "pc": "laptop",
+      "state": "working",
+      "title": "Test weekly data gaps, entry bands and execution policies",
+      "updated": "2026-12-28T23:03:21+00:00"
     }
   },
   "version": 1
