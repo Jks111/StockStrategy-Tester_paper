@@ -2,6 +2,7 @@ import json
 import sys
 import unittest
 from collections import Counter
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -15,9 +16,11 @@ from quantlab.paper_basket import (
     EXIT_ONLY,
     MAX_SIZING_EQUITY,
     STRATEGY_LIMITS,
+    Broker,
     PaperBasket,
 )
 from quantlab.storage import Store
+from quantlab.weekly_execution import next_wait, warm_names
 from quantlab.worker_weekly import (
     FOLLOW,
     JOINT,
@@ -298,6 +301,117 @@ class WeeklyPaperTest(unittest.TestCase):
         self.broker.cancel.assert_called_once_with("order1")
         self.assertEqual(self.worker.account_summary["invested"], 100)
         self.assertFalse(self.orders)
+
+    def pending_weekly(self, partial=False):
+        order = dict(id="broker1", client_order_id="weekly1", symbol="B", side="buy",
+                     status="partially_filled" if partial else "new", type="limit", time_in_force="day",
+                     notional="250.00", limit_price="101.00", qty=None, filled_qty="1" if partial else "0",
+                     filled_avg_price="100.00" if partial else None)
+        with self.store.connect() as db:
+            db.execute("INSERT INTO paper_basket_orders VALUES (?,?,?,?,?,?,?,?,?,?,?)", (
+                "weekly1", "test", FOLLOW, "B", START, "buy", "intent", "0", "0", 0, "test",
+            ))
+        self.worker.account_id = "test"
+        self.worker.journal("intent","weekly",FOLLOW,"B",order_id="weekly1",side="buy",
+                            notional="250",limit_price="101")
+        if partial:
+            self.positions["B"]=1
+        opened=[order.copy()]
+        def get(path):
+            if path.startswith("/orders:"):
+                return order
+            if path.startswith("/orders?status=open"):
+                return opened
+            return self.get(path)
+        self.broker.get.side_effect=get
+        return order,opened
+
+    def test_known_weekly_buy_keeps_its_cash_and_symbol_reserved(self):
+        self.pending_weekly()
+        self.worker.cycle(self.broker)
+        self.assertEqual(self.worker.account_summary["reserved_pending"],250)
+        self.assertEqual(len(self.orders),15)
+        self.assertFalse(any(o["symbol"]=="B" for o in self.orders))
+        self.assertEqual(self.worker.account_summary["available"],9000-250-3750)
+        self.assertIsNone(self.worker.trial_seed)
+
+    def test_partial_weekly_fill_reserves_remainder_across_restart(self):
+        self.pending_weekly(partial=True)
+        self.worker=PaperBasket(self.store)
+        self.equity=1000
+        self.worker.cycle(self.broker)
+        self.assertEqual(self.worker.account_summary["reserved_pending"],150)
+        self.assertEqual(self.worker.account_summary["invested"],100)
+        self.assertEqual(sum(float(o["notional"]) for o in self.orders),650)
+        self.assertFalse(any(o["symbol"]=="B" for o in self.orders))
+
+    def test_open_sale_and_weekly_buy_allow_only_already_funded_other_symbols(self):
+        _, opened = self.pending_weekly()
+        self.positions["A"] = 85
+        with self.store.connect() as db:
+            for cid, side, status, qty in [("prior","buy","filled","100"), ("pending","sell","new","0")]:
+                db.execute("INSERT INTO paper_basket_orders VALUES (?,?,?,?,?,?,?,?,?,?,?)", (
+                    cid, "test", "overnight", "A", "2026-12-10", side, status, qty, "100", 0, "test",
+                ))
+        sale = dict(id="sale1", client_order_id="pending", symbol="A", side="sell",
+                    status="partially_filled", filled_qty="15", filled_avg_price="101")
+        opened.append(sale)
+        other = self.broker.get.side_effect
+        self.broker.get.side_effect = lambda path: sale if path.endswith("=pending") else other(path)
+        self.worker.cycle(self.broker)
+        self.assertEqual(self.worker.account_summary["invested"], 8500)
+        self.assertEqual(self.worker.account_summary["reserved_pending"], 250)
+        self.assertEqual(sum(float(o["notional"]) for o in self.orders), 250)
+        self.assertTrue(all(o["symbol"] not in ("A", "B") for o in self.orders))
+        self.assertEqual(sum(c.args[0] == "/clock" for c in self.broker.get.call_args_list), 1)
+
+    def test_ambiguous_buy_still_stops_entries(self):
+        order,opened=self.pending_weekly()
+        for records in ([], [dict(order,filled_qty="1")], [dict(order,notional="300")],
+                        [dict(order,id="different")], [order,order], [order,dict(symbol="A",side="buy")]):
+            opened[:]=records
+            self.worker.cycle(self.broker)
+            self.assertFalse(self.orders)
+        opened[:]=[order]
+        order["limit_price"]="102.00"
+        self.worker.cycle(self.broker)
+        self.assertFalse(self.orders)
+
+    def test_exchange_aligned_cadence_and_prewarm(self):
+        opening=datetime.fromisoformat(START+"T14:30:00+00:00")
+        for offset,expected in [(-40,10),(-23,3),(58,2),(61,4),(300,5),(315,17)]:
+            self.assertEqual(next_wait(opening+timedelta(seconds=offset),3,True,20), expected)
+        self.assertEqual(next_wait(opening+timedelta(days=1),3,True,20),17)
+        self.assertEqual(next_wait(opening,3,False,20),17)
+        self.assertEqual(next_wait(datetime.fromisoformat("2027-01-19T14:31:02+00:00"),3,True,20),3)
+        names=warm_names(self.worker.weekly,START,opening-timedelta(minutes=2))
+        self.assertEqual(len(names),4)
+        self.worker.weekly.assets.update(dict.fromkeys(names,True))
+        self.assertFalse(set(names)&set(warm_names(self.worker.weekly,START,opening-timedelta(minutes=1))))
+        self.assertEqual(warm_names(self.worker.weekly,START,opening),[])
+
+    def test_batch_and_concurrent_reads_with_local_broker(self):
+        # The in-memory double subclasses Broker to exercise its batched read path.
+        self.enterContext(patch("quantlab.machine.paper_enabled", return_value=True))
+
+        class FakeBroker(Broker):
+            def __init__(inner):
+                inner.get=Mock(side_effect=self.get)
+                inner.order=self.orders.append
+                inner.quotes=self.broker.quotes
+                inner.history=self.broker.history
+        broker=FakeBroker()
+        self.worker.cycle(broker)
+        self.assertEqual(len(self.orders),18)
+        rows=[dict(o,id="broker"+str(i),status="new",filled_qty="0",filled_avg_price=None)
+              for i,o in enumerate(self.orders)]
+        broker.get.side_effect=lambda path:rows if path.startswith("/orders?") else self.get(path)
+        self.orders.clear()
+        self.worker.cycle(broker)
+        self.assertFalse(self.orders)
+        self.assertEqual(self.worker.account_summary["reserved_pending"],4500)
+        self.assertEqual(sum(call.args[0].startswith("/orders?status=all") for call in broker.get.call_args_list),1)
+        self.assertFalse(any(call.args[0].startswith("/orders:") for call in broker.get.call_args_list))
 
     def test_holidays_and_old_lots(self):
         self.assertEqual(week_dates("2026-12-21")[-1], "2026-12-24")
