@@ -39,7 +39,7 @@ def quote_limit(mode, opening, first_close, last, ask, second):
     """The slow path uses only the last *completed* minute at this poll."""
     if second < 60 or second >= CUTOFF or not within_open_band(opening, ask):
         return None
-    if mode == "original":
+    if mode in ("original", "fast"):
         return weekly_limit(opening)
     if not last:
         return None
@@ -257,7 +257,7 @@ def confirmed(book, quotes, start, end):
     for s, rows in groups.items():
         limit = min(D(r["limit"]) for r in rows)
         amount = sum(r["amount"] for r in rows)
-        arrival = max(r["decision"] for r in rows) + 1
+        arrival = max(r["decision"] + r.get("route_delay", 1) for r in rows)
         # A continuous offer may straddle a poll. Revisit only the final 100 ms.
         first = max(start - 0.1, arrival)
         stamp = None

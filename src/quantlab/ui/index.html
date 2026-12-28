@@ -210,6 +210,26 @@
  <div id="worker-balance-status" role="status"></div>
 </section>
 <p id="basket-status" role="status">Loading Worker status…</p>
+<section id="weekly-buys" class="wr-panel" aria-labelledby="wb-title">
+ <div class="section-title"><h2 id="wb-title">Weekly paper buys</h2>
+  <select id="wb-date" aria-label="Weekly paper entry date" hidden></select>
+ </div>
+ <div id="wb-summary" role="status">Waiting for the latest saved weekly plan…</div>
+ <div id="wb-groups"></div>
+ <details id="wb-details" hidden><summary>Stocks and recorded reasons</summary>
+  <div class="table-wrap"><table><thead><tr><th>Stock</th><th>Strategy</th><th>Order or last entry check</th></tr></thead><tbody id="wb-rows"></tbody></table></div>
+  <p class="wr-note">Each strategy’s purchase counts separately. A check during 09:31–09:35 New York describes that moment only. A pending order can prevent later checks. Confirmed order status takes priority.</p>
+ </details>
+</section>
+<section class="wr-panel" id="fast-panel" aria-labelledby="fast-title">
+ <div class="section-title"><h2 id="fast-title">Five-second entry simulation</h2><span id="fast-phase">Read only</span></div>
+ <p id="fast-note" class="wr-note">Waiting for the weekly observation…</p>
+ <div id="fast-data" hidden>
+  <div class="table-wrap"><table><thead><tr><th>Weekly entries</th><th>Filled slots</th><th>Invested</th><th>Of entry budget</th><th>Bid-marked net</th></tr></thead><tbody id="fast-books"></tbody></table></div>
+  <p id="fast-context" class="wr-note"></p>
+  <details><summary>Compare planned purchases</summary><div class="table-wrap"><table><thead><tr><th>Stock</th><th>Strategy</th><th>Paper spent</th><th>5s spent</th><th>With delays</th><th>Source</th><th>Paper price</th><th>5s price</th><th>Decision NY</th><th>Simulation result</th></tr></thead><tbody id="fast-rows"></tbody></table></div></details>
+ </div>
+</section>
 <section class="wr-panel" aria-labelledby="wr-held-title">
  <div class="section-title"><h2 id="wr-held-title">Current holdings</h2><div id="wr-open-total"></div></div>
  <div id="wr-stocks">Loading recorded positions…</div>
@@ -359,7 +379,7 @@
 <p class="footnote"><a href="/#dataroma">Stage a stock with Buy and hold from Insider buy ratings</a>. <strong>In use</strong> counts stocks assigned to the running Worker or held under that strategy.</p>
 <div class="actions"><button id="basket-start" class="primary" disabled>Start automatic paper trading</button><button id="basket-stop" disabled>Stop monitoring</button></div>
 <div id="worker-command-status" role="status"></div>
-<p class="footnote">Long-only. Checks IEX quotes about every 20 seconds. <strong id="dashboard-lifetime">Closing the last QuantLab tab stops monitoring and shuts down the server.</strong> Stopping leaves existing positions and submitted orders in the paper account.</p>
+<p class="footnote">Long-only. Standard cadence 20s. Updated weekly worker targets 5s around the first session’s open after a fresh launch. <strong id="dashboard-lifetime">Closing the last QuantLab tab stops monitoring and shuts down the server.</strong> Stopping leaves existing positions and submitted orders in the paper account.</p>
 <h2>Strategy performance</h2>
 <p class="footnote">All recorded worker fills for the current or last used paper account · USD. Net combines closed and open P/L less estimated fees on executed orders. Open shares use the last recorded IEX bid. Future exit fees and FX are excluded.</p>
 <div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Realized</th><th>Unrealized</th><th>Est. fees</th><th>Net P/L</th></tr></thead><tbody id="strategy-performance"></tbody></table></div>

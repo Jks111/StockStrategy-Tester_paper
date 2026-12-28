@@ -1,5 +1,7 @@
 # Run the QuantLab worker on Windows
 
+See [QuantLab Monitor](QUANTLAB_MONITOR.md) for the optional read-only viewer and its isolated demo.
+
 ## Branches and releases
 
 | Checkout | Branch | Upstream | Purpose |
@@ -128,7 +130,8 @@ The original three follow [experiment 002](QUANTLAB_EXPERIMENT_LOG.md). The adap
 - Only the first exchange session of the week is eligible. The window ends at 09:35 New York time, five minutes after the open. The first possible buy follows completion of the 09:30 one-minute IEX bar at 09:31. Missing opening bars are retried. A later bar or previous close cannot replace the opening price. Mean reversion keeps its five-minute window.
 - The fresh ask must be within 1% in either direction of that bar's raw opening price. A stock can return to the band before the cutoff. The reference is specific to IEX and may differ from the primary exchange's opening auction.
 - Weekly buys use separate [Alpaca fractional day limit orders](https://docs.alpaca.markets/us/docs/fractional-trading). The limit is 101% of the reference rounded down to a valid tick. The lower threshold filters submissions only. Partial fills and missing legs are possible. The running worker requests cancellation of outstanding weekly buys at its first check at or after the cutoff. A fill can race cancellation. If monitoring stops, submitted day orders can remain open at Alpaca.
-- Broker-confirmed sales, including partial fills, free room at the original cost of the shares sold. The unsold portion stays in the budget. A pending confirmed sale blocks its own ticker. A pending buy, unconfirmed submission, incomplete order list or unidentified order still blocks all new buys. Broker cash and the reserve also apply.
+- On the first exchange day of the week, the worker can preload fractional eligibility up to ten minutes before the open. From 09:29:30 through 09:35:10 it targets checks aligned to five-second boundaries. Other successful checks target 20 seconds between starts. Slow checks skip ticks and temporary provider errors retain a full 20-second wait. Only read requests overlap. A single worker owns order decisions and submissions.
+- Urgent exits go first. Confirmed sales, including partial fills, free room at the original cost of the shares sold. The unsold portion stays in the budget. A pending confirmed sale blocks its own ticker. During the weekly entry window, a current weekly limit buy with a matching intent and two consistent broker reads reserves its unfilled dollars against cash, strategy, ticker and portfolio limits. Other stocks can still receive weekly buys. Unconfirmed submissions, inconsistent records, incomplete order lists and other pending buys block new purchases. The cash reserve still applies.
 - No new weekly entries after the window. Scheduled exits retry at the next available session after reconciliation. Restart the server and start a paper session to load changed Python rules.
 
 The adaptive opt-in is the dated initial plan in `var/weekly-paper/adaptive/2026-12-14.json`. Its initial returns are from the verified 004 simulation. Subsequent plans store both hypothetical portfolios and the four results used to select one. Both are measured from the first open to last close at $108.20 per slot with 8 bp plus $0.01 per side. Ties favor pairs. Hypothetical returns include the unselected basket and remain separate from actual paper fills. Missing plans can be reconstructed from available trailing prices. Incomplete adaptive inputs can leave that basket idle while the original books continue. The early-switch experiments in 005 remain offline.
@@ -210,7 +213,7 @@ Reuse the same request ID to check or recover the order after restarting the com
 
 ### How the worker handles delays and retries
 
-- A pending buy or an uncertain order pauses automatic purchases. The worker can still exit other tickers when broker and ledger quantities agree and no order is open for that ticker. If the open-order list reaches its limit or lacks ticker information, all submissions wait.
+- A pending buy pauses purchases except for the verified weekly reservations described above. An uncertain order pauses purchases. The worker can still exit other tickers when broker and ledger quantities agree and no order is open for that ticker. If the open-order list reaches its limit or lacks ticker information, all submissions wait.
 - After Alpaca confirms a canceled, expired or rejected sell, an eligible exit can retry with a new client order ID. Partial fills count toward shares already sold, including after a restart. An uncertain submission keeps its original ID until reconciled.
 - Price-dependent decisions require valid bids and asks with a quote less than 60 seconds old. A bad quote skips that ticker. Scheduled weekly, month-end and tenth-session insider exits can proceed without quotes. Mean reversion checks the last 20 trading dates before entry and retries missing daily history during the opening window.
 - The worker checks deadlines again after saving the order intent. These include the five-minute weekly and mean reversion windows, the 15-minute insider window, the final 30-second cutoff for overnight entries and the scheduled regular-session close, including early closes. Orders already sent may fill later.
