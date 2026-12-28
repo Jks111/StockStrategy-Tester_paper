@@ -1,7 +1,48 @@
 # QuantLab Monitor
 
-The monitor is an optional paper portfolio viewer. The normal QuantLab launch does not start
-an exporter or a viewer. The changes do not reconfigure Tailscale, the firewall or power management.
+The normal QuantLab launch does not start an exporter or a viewer. The private phone setup
+uses an independent Windows task. It does not keep a dashboard session alive.
+
+## Private phone setup with Tailscale static files
+
+The **QuantLab Paper Monitor** task runs at Windows sign-in as the interactive user with
+limited privileges and no wake timer. It runs the project's Python with
+`-I -S -B scripts/paper_monitor.py --run`. It can wait for QuantLab to start. It never
+starts or stops the trading worker. The existing laptop sleep schedule still applies.
+
+Every 20 seconds the publisher reads only the existing loopback GET
+`/api/paper-basket/activity` on port 8765. It matches the scoped worker cursor to a unique
+local account, reads that account's fills and journal with SQLite read-only and query-only
+mode, then rechecks the worker scope. The cursor is a consistency check, not authentication.
+Only the validated projection is written. No broker API calls, account IDs, raw messages,
+cash balances, credentials or order IDs are sent to the phone. The heartbeat comes from the
+last observed successful worker check. The market schedule comes from the worker clock.
+Holdings and P&L reflect the paper worker ledger and its recorded bids. Reconciliation
+can lag the broker. An unscoped worker shows unavailable holdings.
+
+On first setup, `--stage` creates a new local directory at
+`%LOCALAPPDATA%\QuantLabMonitor` with a self-contained paper-only page, icon, manifest
+and empty snapshot. Run `--check` to validate two reads without publishing. Check that
+only the local user, administrators and SYSTEM have access. Publish four individual files
+through private Tailscale Serve on HTTPS 443. Map `/` to `index.html`, and `/icon.png`,
+`/manifest.webmanifest` and `/snapshot.json` to the corresponding files. Never publish
+a directory, dashboard, reverse proxy, additional ports or Funnel. Keep the device-specific
+grant and check listeners and mappings after changes. Shared administrators can change
+Tailscale policy outside the app.
+
+Serve can return the unchanged static file with HTTP 200 even for write verbs. There is
+no application listener or path from a request to the publisher. The publisher runs as
+the trusted laptop user. Startup flags and audit checks are safeguards against programming
+mistakes, not an OS sandbox. Keep the checkout and this profile trusted.
+
+The snapshot contains private financial data. Keep it outside Git and shared folders.
+The page fetches it with no-store, without cookies, redirects or a service worker. Static
+Serve does not set a no-store response header. The app clears displayed data on background,
+flags snapshots over 90 seconds old and drops them after five minutes. Export errors replace
+the snapshot with an empty object. A terminated task or write failure can leave the last file
+readable via the private URL even after UI expiry. To withdraw access, first remove the
+Serve mappings or block incoming Tailscale traffic, then stop the monitor task and clear
+the snapshot. This is separate from the trading worker.
 
 ## Preview with fictional data
 
@@ -15,7 +56,7 @@ From the checkout on Windows, run the following command and open
 Demo mode rejects a snapshot directory, login and Serve hostname. The fixture clock advances
 with each refresh. No API connection, Alpaca account, dashboard or running worker is needed.
 
-## Data flow
+## Alternative development viewer and in-process exporter
 
 1. The dashboard launch option `--monitor-export` on `run.py serve` starts an independent
    publisher thread inside the trusted dashboard process. It cannot attach to a running instance.
@@ -59,7 +100,7 @@ with each refresh. No API connection, Alpaca account, dashboard or running worke
 - Alerts are historical events, including rejections and unconfirmed orders. They can have
   been resolved by later events. Check the original local dashboard for definitive details.
 
-## Before any phone access
+## Requirements for a future HTTP proxy deployment
 
 Keep the laptop's incoming block on throughout offline review. The staged TCP 443 grant is
 a network permission for a port. It cannot enforce read-only behavior or restrict HTTP paths.
@@ -93,7 +134,7 @@ a network permission for a port. It cannot enforce read-only behavior or restric
   rejection of all write requests. Recheck restrictions after sleep and wake. Leave the incoming
   block on if any check is inconclusive. The phone must never keep the dashboard session alive.
 
-## Phase 4 review
+## Phase 4 review of the development HTTP listener (historical)
 
 **Release decision — keep incoming access blocked.** Local application checks passed against
 invented holdings. No protected files, broker APIs or real dashboard actions were used.

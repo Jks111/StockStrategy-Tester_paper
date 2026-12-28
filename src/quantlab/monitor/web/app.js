@@ -52,6 +52,7 @@ const alerts = new Set(['rejected','unconfirmed','expired','canceled','mismatch'
 let data = null, page = 'overview', grouping = 'symbol', filter = 'all';
 let connection = 'checking', received = null, pending = null, lastPricing = '';
 const expanded = new Set();
+const paperOnly = typeof document !== 'undefined' && document.documentElement.hasAttribute('data-paper-only');
 
 function health(d, link) {
   if (link === 'offline') return ['Offline', 'bad'];
@@ -75,7 +76,7 @@ function updateStatus() {
     status.replaceChildren(text('dot',''),title);
   }
   $('beat').textContent = data && !stale && data.heartbeat ? ago(data.heartbeat) : '';
-  $('market').textContent = !data || stale ? '' : data.open ? 'NYSE open' : 'NYSE closed';
+  $('market').textContent = !data || stale || old(data.heartbeat,90) ? '' : data.open ? 'NYSE open' : 'NYSE closed';
   $('mode').textContent = data?.demo ? 'Demo' : 'Paper';
   const timing = $('timing');
   if (!data) {
@@ -298,6 +299,15 @@ function navigate(next) {
   window.scrollTo(0,0);
 }
 
+function expireSnapshot() {
+  if (!data || !old(data.time,300)) return false;
+  data=null;
+  received=null;
+  expanded.clear();
+  if (connection !== 'offline') connection='missing';
+  return true;
+}
+
 async function refresh() {
   if (pending || document.hidden) return;
   const controller = new AbortController();
@@ -314,7 +324,7 @@ async function refresh() {
     } else {
       const next = await response.json();
       if (pending !== controller) return;
-      if (next.version !== 1 || !Number.isFinite(Date.parse(next.time))) {
+      if (next.version !== 1 || old(next.time,300) || (paperOnly && next.demo !== false)) {
         data=null;
         connection='missing';
         return;
@@ -378,13 +388,13 @@ function init() {
   });
   window.addEventListener('online',refresh);
   window.addEventListener('offline',()=>{connection='offline'; updateStatus()});
-  if ('serviceWorker' in navigator && location.protocol==='https:') {
+  if (!paperOnly && 'serviceWorker' in navigator && location.protocol==='https:') {
     navigator.serviceWorker.register('/sw.js').catch(()=>{});
   }
   setInterval(refresh,20000);
   setInterval(()=>{
     if (document.hidden) return;
-    if (pricingKey() !== lastPricing) render();
+    if (expireSnapshot() || pricingKey() !== lastPricing) render();
     else updateStatus();
   },1000);
   refresh();

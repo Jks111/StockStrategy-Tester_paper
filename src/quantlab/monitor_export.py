@@ -12,7 +12,6 @@ from threading import Event, Thread
 
 from .domain import instant
 from .monitor.contract import REASONS, STATES, STEPS, encode
-from .paper_basket import scheduled_market
 from .strategies import definition
 from .worker_performance import performance
 
@@ -168,6 +167,8 @@ def recent(db, account):
 
 
 def snapshot(basket):
+    from .paper_basket import scheduled_market
+
     now = datetime.now(timezone.utc)
     with basket.lock:
         thread, account, trace = basket.thread, basket.account_id, basket.trace

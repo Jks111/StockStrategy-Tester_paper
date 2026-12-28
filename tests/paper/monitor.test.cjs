@@ -68,6 +68,26 @@ test('refresh reads one fixed route, labels network loss and clears rejected dat
   assert.equal(vm.runInContext('data',app),null);
 });
 
+test('paper shell refuses demo, expired and future snapshots and clears offline data',async()=>{
+  const isolated=vm.createContext({AbortController,setTimeout,clearTimeout,document:{
+    documentElement:{hasAttribute:key=>key==='data-paper-only'},hidden:false,getElementById:()=>({})
+  }});
+  vm.runInContext(source('app.js').replace("if (typeof document !== 'undefined') init();",''),isolated);
+  isolated.render=()=>{};
+  const valid={...current(),version:1,demo:false};
+  for (const fields of [{demo:true},{time:time(301)},{time:time(-12)}]) {
+    isolated.fetch=async()=>({ok:true,json:async()=>({...valid,...fields})});
+    await isolated.refresh();
+    assert.equal(vm.runInContext('data',isolated),null);
+  }
+  isolated.fetch=async()=>({ok:true,json:async()=>valid});
+  await isolated.refresh();
+  assert.equal(vm.runInContext('data.demo',isolated),false);
+  valid.time=time(301);
+  assert.equal(vm.runInContext("connection='offline';expireSnapshot()",isolated),true);
+  assert.equal(vm.runInContext('data',isolated),null);
+});
+
 test('the offline cache only stores static interface files',async()=>{
   const events={};
   let saved;

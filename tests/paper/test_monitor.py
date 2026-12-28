@@ -18,8 +18,10 @@ from quantlab.monitor.demo import example
 from quantlab.monitor.guard import check_deployment, require_denied, runtime_policy
 from quantlab.monitor.viewer import FILES, Viewer, read_snapshot
 from quantlab.monitor_export import Publisher, ledger, snapshot
+from quantlab.monitor_paper import PaperReader, publish_once, read_activity
 from quantlab.paper_basket import PaperBasket
 from quantlab.storage import Store
+from quantlab.worker_activity import activity
 
 
 class ProjectionTests(unittest.TestCase):
@@ -95,6 +97,44 @@ class ProjectionTests(unittest.TestCase):
                     json.dumps(dict(account=account, secret="secret", **fields)),
                 ),
             )
+
+    def test_independent_publisher(self):
+        reader = PaperReader(self.basket.store.db)
+        path = self.basket.store.root / "phone.json"
+        self.basket.trace.finish("secret result")
+        status = activity(self.basket)
+        with patch("quantlab.monitor_paper.read_activity", return_value=status):
+            self.assertTrue(publish_once(reader, path))
+        raw = path.read_bytes()
+        data = json.loads(raw)
+        self.assertFalse(data["demo"])
+        self.assertTrue(data["heartbeat"])
+        self.assertEqual(data["lots"], snapshot(self.basket)["lots"])
+        for token in (b"secret", b"private-account", b"ABC", b"cursor", b"broker error"):
+            self.assertNotIn(token, raw)
+        self.basket.account_id = "other"
+        with patch("quantlab.monitor_paper.read_activity", side_effect=[status, activity(self.basket)]):
+            self.assertFalse(publish_once(reader, path))
+        self.assertEqual(path.read_bytes(), b"{}")
+        self.basket.account_id = None
+        with patch("quantlab.monitor_paper.read_activity", return_value=activity(self.basket)):
+            self.assertIsNone(json.loads(reader.sample())["lots"])
+        with patch("quantlab.monitor_paper.read_activity", side_effect=TimeoutError("secret")):
+            self.assertFalse(publish_once(reader, path))
+        self.assertEqual(path.read_bytes(), b"{}")
+        self.basket.broker.assert_not_called()
+
+    def test_read_activity_rejects_redirect_and_untrusted_cursor(self):
+        with patch("quantlab.monitor_paper.http.client.HTTPConnection") as factory:
+            response = factory.return_value.getresponse.return_value.__enter__.return_value
+            response.status = 302
+            with self.assertRaises(ValueError):
+                read_activity()
+            with self.assertRaises(ValueError):
+                read_activity("1-abcdef123456&redirect=other")
+            factory.assert_called_once_with("127.0.0.1", 8765, timeout=4)
+            factory.return_value.request.assert_called_once_with("GET", "/api/paper-basket/activity")
+            response.read.assert_not_called()
 
     def test_scoped_projection(self):
         data = snapshot(self.basket)
