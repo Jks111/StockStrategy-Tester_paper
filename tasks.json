@@ -4,6 +4,7 @@
       "base": "996245d9b44023ccfbfaa6ca226f83872567242f",
       "branch": "codex/desktop-3-coordination",
       "clone": "5bbd8262f7d94f0288369c7aec92b1a9",
+      "commit": "43160b19bf22599bab944f0896963823d2ab4320",
       "files": [
         "AGENTS.md",
         "docs/DEVELOPMENT.md",
@@ -13,11 +14,11 @@
         "tests/test_coordination.py"
       ],
       "issue": 3,
-      "note": "Two-clone Git tests passed for conflicts, atomic publishing and study numbering. Checking integration and documentation.",
+      "note": "Shared GitHub task workflow and study reservations implemented. Tested two local clones and the shared Git board. Follow AGENTS.md from both development checkouts.",
       "pc": "desktop",
-      "state": "testing",
+      "state": "done",
       "title": "Coordinate parallel development and simulation studies",
-      "updated": "2026-12-28T17:16:39+00:00"
+      "updated": "2026-12-28T17:21:20+00:00"
     }
   },
   "version": 1

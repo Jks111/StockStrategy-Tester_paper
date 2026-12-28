@@ -5,12 +5,14 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ## In progress
 
+## History
+
 ### [#3](https://github.com/Jks111/StockStrategy-Tester_paper/issues/3) · Coordinate parallel development and simulation studies
 
-desktop · **testing** · 2026-12-28T17:16:39+00:00 · codex/desktop-3-coordination
+desktop · **done** · 2026-12-28T17:21:20+00:00 · codex/desktop-3-coordination
 
 Paths: AGENTS.md, docs/DEVELOPMENT.md, docs/PROJECT_STRUCTURE.md, docs/PAPER_WORKER_GUIDE.md, scripts/coordinate.py, tests/test_coordination.py
 
-Two-clone Git tests passed for conflicts, atomic publishing and study numbering. Checking integration and documentation.
+Shared GitHub task workflow and study reservations implemented. Tested two local clones and the shared Git board. Follow AGENTS.md from both development checkouts.
 
-## History
+[Integrated commit](https://github.com/Jks111/StockStrategy-Tester_paper/commit/43160b19bf22599bab944f0896963823d2ab4320)
