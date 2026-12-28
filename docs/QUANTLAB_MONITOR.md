@@ -17,6 +17,12 @@ mode, then rechecks the worker scope. The cursor is a consistency check, not aut
 Only the validated projection is written. No broker API calls, account IDs, raw messages,
 cash balances, credentials or order IDs are sent to the phone. The heartbeat comes from the
 last observed successful worker check. The market schedule comes from the worker clock.
+Weekly buys uses the latest saved observation for the selected account. It matches each
+strategy and stock to its paper buy status or last recorded 09:31–09:35 New York decision.
+An unfilled cancellation is separate from a skipped entry. A check describes one moment.
+Open orders may prevent more checks. The phone receives only the date, window status,
+strategy code, symbol and a fixed outcome code. If a valid plan is unavailable the card
+is omitted. The laptop Worker page also lets you select earlier saved observations.
 Holdings and P&L reflect the paper worker ledger and its recorded bids. Reconciliation
 can lag the broker. An unscoped worker shows unavailable holdings.
 

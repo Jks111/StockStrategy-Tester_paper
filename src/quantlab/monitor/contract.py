@@ -7,6 +7,11 @@ from datetime import datetime
 from decimal import Decimal
 
 LIMIT = 512 * 1024
+WEEKLY_ARMS = {"weekly_followers", "weekly_independent", "weekly_coordinated", "weekly_adaptive"}
+WEEKLY_CODES = {
+    "filled", "partial", "pending", "expired", "rejected", "canceled", "quote", "opening",
+    "budget", "asset", "sale", "opposing", "timeout", "band", "blocked", "mismatch", "unknown",
+}
 STATES = {
     "starting",
     "checking",
@@ -111,10 +116,26 @@ def position(row):
     require(re.fullmatch(r"[\w .·/$()+%&,:×–—-]{1,100}", row["strategy"]))
 
 
+def validate_weekly(report):
+    require(type(report) is dict and set(report) == {"day", "closed", "slots"})
+    require(re.fullmatch(r"\d{4}-\d\d-\d\d", report["day"]))
+    datetime.strptime(report["day"], "%Y-%m-%d")
+    require(type(report["closed"]) is bool)
+    require(type(report["slots"]) is list and 0 < len(report["slots"]) <= 64)
+    seen = set()
+    for r in report["slots"]:
+        require(type(r) is dict and set(r) == {"arm", "symbol", "reason"})
+        require(r["arm"] in WEEKLY_ARMS and r["reason"] in WEEKLY_CODES)
+        require(re.fullmatch(r"[A-Z][A-Z0-9.-]{0,14}", r["symbol"]))
+        key = r["arm"], r["symbol"]
+        require(key not in seen)
+        seen.add(key)
+
+
 def encode(data):
     """Reject extra fields, invalid numbers and mismatched versions on both sides."""
     require(
-        set(data)
+        set(data) - {"weekly"}
         == {
             "version",
             "time",
@@ -158,6 +179,9 @@ def encode(data):
         timestamp(event["time"])
         require(event["side"] in ("buy", "sell", None) and event["action"] in ACTIONS)
         require(event["reason"] in REASONS)
+    if "weekly" in data:
+        require(lots is not None)
+        validate_weekly(data["weekly"])
     body = json.dumps(data, allow_nan=False, separators=(",", ":")).encode()
     require(len(body) <= LIMIT)
     return body

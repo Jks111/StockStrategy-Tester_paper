@@ -258,6 +258,52 @@ function activity(short) {
   return box;
 }
 
+const weeklyReasons = {
+    band:'Ask outside ±1% of IEX open', quote:'No fresh quote', opening:'Missing 09:30 IEX bar',
+    canceled:'Order canceled unfilled', rejected:'Order rejected', expired:'Order expired',
+    partial:'Partial fill', pending:'Awaiting order confirmation', filled:'Filled',
+    blocked:'Waiting for another order', budget:'Below minimum after limits', asset:'Ineligible asset',
+    sale:'Paused after external sale', opposing:'Opposing order', mismatch:'Holdings mismatch',
+    timeout:'Window or quote expired', unknown:'No specific reason recorded'
+  };
+
+function weeklyCard(report) {
+  const {slots, day, closed} = report;
+  const full = slots.filter(r=>r.reason==='filled').length;
+  const partial = slots.filter(r=>r.reason==='partial').length;
+  const pending = slots.filter(r=>r.reason==='pending').length;
+  const left = slots.length-full-partial-pending;
+  const details = el('details','weekly');
+  const key = 'weekly/'+day;
+  details.open = expanded.has(key);
+  details.addEventListener('toggle',()=>{
+    if (!details.isConnected) return;
+    if (details.open) expanded.add(key);
+    else expanded.delete(key);
+  });
+  const status = [left ? left+(closed?' missed':' waiting') : '', partial ? partial+' partial' : '',
+    pending ? pending+' pending' : ''].filter(Boolean).join(' · ');
+  const groups = new Map();
+  for (const r of slots) {
+    if (!groups.has(r.reason)) groups.set(r.reason,[]);
+    groups.get(r.reason).push(r);
+  }
+  const sorted = [...groups].sort((a,b)=>b[1].length-a[1].length);
+  const names = {weekly_adaptive:'Adaptive', weekly_followers:'Followers',
+    weekly_coordinated:'Coordinated', weekly_independent:'Independent'};
+  details.append(el('summary','',div('pair',label('Weekly buys · '+day),label(closed?'Closed':'In progress')),
+    div('weekTotal',el('strong','',full+' / '+slots.length+' filled'),text('amber',status)),
+    ...sorted.filter(([code])=>code!=='filled').map(([code,rows])=>
+      div('reason',rows.length+' · '+weeklyReasons[code])),
+    text('link','View reasons and stocks')));
+  for (const [code,rows] of sorted) {
+    details.append(div('weekGroup',div('reason',rows.length+' · '+weeklyReasons[code]),
+      label(rows.map(r=>r.symbol+' ('+names[r.arm]+')').join(' · '))));
+  }
+  details.append(label('One slot per strategy and stock. Last recorded check during 09:31–09:35 New York, or actual paper order status.'));
+  return details;
+}
+
 function overview() {
   const notice = data.activity.find(e=>alerts.has(e.action));
   const worker = el('section','worker',heading('Worker',label('Received '+clock(received))),
@@ -271,7 +317,7 @@ function overview() {
       label(dateTime(notice.time)),text('chev','›'));
     worker.append(link);
   }
-  return div('dashboard',hero(),holdings(true),worker,activity(true));
+  return div('dashboard',hero(),data.weekly ? weeklyCard(data.weekly) : '',holdings(true),worker,activity(true));
 }
 
 function render() {

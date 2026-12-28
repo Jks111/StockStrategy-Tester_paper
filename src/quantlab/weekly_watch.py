@@ -18,6 +18,7 @@ from .data.providers import NY, Alpaca, request_json
 from .domain import instant
 from .strategies.insiders import POOL
 from .strategies.weekly_peers import JOINT, NAMES
+from .weekly_outcomes import read_weekly
 from .weekly_trial import CUTOFF, cents, good, replay
 from .worker_weekly import week_dates
 
@@ -474,4 +475,11 @@ class WeeklyWatch:
             ):
                 session.update(final=True, models=replay(session, CUTOFF))
             result["comparison"] = comparison(session, actual(self.db, account, session["day"]))
+            uri = self.db.resolve().as_uri() + "?mode=ro"
+            with closing(sqlite3.connect(uri, uri=True, timeout=0.25)) as db:
+                db.execute("PRAGMA query_only=ON")
+                db.execute("BEGIN")
+                result["weekly"] = read_weekly(
+                    db, account, self.root.parent, session["day"], self.clock()
+                )
         return result

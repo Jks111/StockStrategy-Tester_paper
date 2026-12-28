@@ -1,4 +1,13 @@
 #weekly-observation { margin-top: 16px }
+#weekly-buys [hidden] {display:none}
+#weekly-buys summary {cursor:pointer}
+#wb-summary {font-variant-numeric:tabular-nums;line-height:1.55}
+#wb-summary.missed {color:var(--down);font-weight:600}
+#wb-groups {display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+#wb-groups span {border:1px solid var(--line);border-radius:5px;padding:6px 9px;font-size:14px}
+#wb-groups b {margin-right:7px}
+#wb-rows td {white-space:normal;text-align:left}
+#weekly-buys th {text-align:left}
 #weekly-observation .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
 #weekly-observation [hidden] { display: none }
 #weekly-observation table { width: 100%; white-space: nowrap; font-variant-numeric: tabular-nums }

@@ -55,7 +55,15 @@ small,.meta,.caption,footer,time{font-size:12px;color:var(--muted)}
 #checks .pair,.worker .pair{margin-top:5px;font-size:13px;text-align:right}
 #checks small,.worker small{text-align:left}
 #timing:not(:empty),.hint{font-size:13px;line-height:1.5;margin:12px 0}
-.dashboard{display:grid;grid-template-areas:"hero" "positions" "worker" "events";grid-template-columns:minmax(0,1fr)}
+.dashboard{display:grid;grid-template-areas:"hero" "weekly" "positions" "worker" "events";grid-template-columns:minmax(0,1fr)}
+.weekly{grid-area:weekly;min-width:0;border-block:1px solid var(--line);padding:12px 0}
+.weekly summary{display:block;cursor:pointer}
+.weekTotal{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px;margin:6px 0}
+.weekTotal strong{font-size:20px;letter-spacing:-.03em}
+.weekTotal .amber{font-size:14px}
+.weekly .link{display:block;padding-top:5px;color:var(--a)}
+.weekGroup{padding:9px 0;line-height:1.45;border-top:1px solid var(--line);margin-top:8px}
+.weekly small{white-space:normal;overflow-wrap:anywhere}
 .hero{grid-area:hero;padding:25px 0 19px}
 .hero .pair small,.columns small{font-weight:550;font-size:12px;letter-spacing:.01em}
 .hero .pair small+small{font:12px ui-monospace,Consolas,monospace}
@@ -115,7 +123,7 @@ nav button{flex:1;display:grid;place-items:center;gap:4px;font-size:11px;color:v
 nav [aria-current]{color:var(--ink);font-weight:650}
 nav [aria-current] svg{stroke:var(--a);stroke-width:2.25}
 @media(min-width:760px){
-  .dashboard{grid-template-columns:minmax(0,1.52fr) minmax(0,1fr);grid-template-areas:"hero worker" "positions events";column-gap:5%;align-items:start}
+  .dashboard{grid-template-columns:minmax(0,1.52fr) minmax(0,1fr);grid-template-areas:"hero worker" "weekly events" "positions events";column-gap:5%;align-items:start}
   .hero{padding-block:31px}
   .worker{border:none;margin-top:15px}
   .panel{border-top:1px solid var(--line)}

@@ -209,6 +209,17 @@
  <div id="worker-balance-status" role="status"></div>
 </section>
 <p id="basket-status" role="status">Loading Worker status…</p>
+<section id="weekly-buys" class="wr-panel" aria-labelledby="wb-title">
+ <div class="section-title"><h2 id="wb-title">Weekly paper buys</h2>
+  <select id="wb-date" aria-label="Weekly paper entry date" hidden></select>
+ </div>
+ <div id="wb-summary" role="status">Waiting for the latest saved weekly plan…</div>
+ <div id="wb-groups"></div>
+ <details id="wb-details" hidden><summary>Stocks and recorded reasons</summary>
+  <div class="table-wrap"><table><thead><tr><th>Stock</th><th>Strategy</th><th>Order or last entry check</th></tr></thead><tbody id="wb-rows"></tbody></table></div>
+  <p class="wr-note">Each strategy’s purchase counts separately. A check during 09:31–09:35 New York describes that moment only. A pending order can prevent later checks. Confirmed order status takes priority.</p>
+ </details>
+</section>
 <section class="wr-panel" aria-labelledby="wr-held-title">
  <div class="section-title"><h2 id="wr-held-title">Current holdings</h2><div id="wr-open-total"></div></div>
  <div id="wr-stocks">Loading recorded positions…</div>

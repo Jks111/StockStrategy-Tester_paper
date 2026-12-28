@@ -1,0 +1,101 @@
+"""Account-scoped weekly entry evidence for the two read-only views."""
+
+import hashlib
+import json
+import re
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
+
+from .monitor.contract import WEEKLY_ARMS, validate_weekly
+
+MESSAGES = {
+    "Waiting for a fresh quote": "quote",
+    "Waiting for the completed 09:30 IEX opening bar": "opening",
+    "Below minimum buy size after cash, ticker, or stop-risk limits": "budget",
+    "Asset unavailable for fractional paper trading": "asset",
+    "New entries paused for session after external sale": "sale",
+    "Deferred opposing order in same check": "opposing",
+    "Order window or quote expired before submission": "timeout",
+}
+
+
+def decision(message):
+    if message.startswith("Ask ") and "outside" in message and "IEX open" in message:
+        return "band"
+    if message.endswith("waiting for open order confirmation"):
+        return "blocked"
+    if "on hold: broker has" in message:
+        return "mismatch"
+    return MESSAGES.get(message, "unknown")
+
+
+def summarize(db, account, session, now):
+    day = session["day"]
+    opening = datetime.fromisoformat(session["opening"]).astimezone(timezone.utc)
+    start, end = opening + timedelta(seconds=60), opening + timedelta(seconds=300)
+    if opening.date().isoformat() != day or session["seed"]["entry"] != day:
+        raise ValueError("Inconsistent plan")
+    slots = {
+        (arm, symbol): "unknown"
+        for arm, symbols in session["seed"]["picks"].items()
+        for symbol in symbols
+    }
+    # Exclude generic post-cutoff decisions. Never substitute a simulated reason.
+    for arm, symbol, message in db.execute(
+        """SELECT strategy,symbol,message FROM main.worker_journal
+           WHERE time>=? AND time<? AND kind='decision'
+           AND json_extract(context,'$.account')=? ORDER BY id""",
+        (start.isoformat(), end.isoformat(), account),
+    ):
+        if (arm, symbol) in slots:
+            slots[arm, symbol] = decision(message)
+    for arm, symbol, qty, status in db.execute(
+        """SELECT strategy,symbol,qty,status FROM paper_basket_orders
+           WHERE account=? AND day=? AND side='buy' ORDER BY rowid""",
+        (account, day),
+    ):
+        key = arm, symbol
+        if key not in slots or slots[key] == "filled":
+            continue
+        if Decimal(qty or 0) > 0:
+            slots[key] = "filled" if status == "filled" else "partial"
+        elif slots[key] != "partial":
+            slots[key] = status if status in ("expired", "rejected", "canceled") else "pending"
+    report = dict(
+        day=day,
+        closed=now >= end,
+        slots=[dict(arm=a, symbol=s, reason=r) for (a, s), r in slots.items()],
+    )
+    validate_weekly(report)
+    return report
+
+
+def read_weekly(db, account, root, day=None, now=None):
+    """Use only the active account's saved observation, even if another is newer."""
+    if not account:
+        return None
+    try:
+        scope = hashlib.sha256(json.dumps(account, sort_keys=True).encode()).hexdigest()
+        folder = root / "weekly-observations" / scope
+        if day is None:
+            day = max((p.stem for p in folder.glob("????-??-??.json")), default="")
+        if not re.fullmatch(r"\d{4}-\d\d-\d\d", day):
+            return None
+        path = folder / (day + ".json")
+        if path.stat().st_size > 2_000_000:
+            return None
+        session = json.loads(path.read_bytes())
+        if session["day"] != day or not set(session["seed"]["picks"]) <= WEEKLY_ARMS:
+            return None
+        return summarize(db, account, session, now or datetime.now(timezone.utc))
+    except (
+        OSError,
+        sqlite3.Error,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        InvalidOperation,
+    ):
+        return None

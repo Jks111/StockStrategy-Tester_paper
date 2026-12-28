@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 
 from .monitor.contract import STATES, STEPS, encode, require
 from .monitor_export import holdings, ledger, recent, stamp
+from .weekly_outcomes import read_weekly
 
 
 def read_activity(cursor=None):
@@ -94,6 +95,9 @@ class PaperReader:
             with ledger(self.path, account) as db:
                 data["lots"] = holdings(db, account)
                 data["activity"] = recent(db, account)
+                weekly = read_weekly(db, account, self.path.parent)
+                if weekly:
+                    data["weekly"] = weekly
             # Refuse to mix sessions if the worker switched accounts during the read.
             after = read_activity(cursor)
             require(
