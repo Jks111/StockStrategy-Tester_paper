@@ -1,10 +1,22 @@
 # QuantLab workspace
 
+## Before editing on either development PC
+
+Follow [the coordination guide](docs/DEVELOPMENT.md) automatically. Use the connected GitHub tools for issues and `.\.venv\Scripts\python.exe -B scripts/coordinate.py` from the repository root for reservations. Do not ask the user to carry messages between chats.
+
+1. Verify this is a development clone, check the working tree and fetch `origin/dev`. Read [open issues](https://github.com/Jks111/StockStrategy-Tester_paper/issues) and run `board`. Resume an existing task only if it belongs to this work. Leave other chats' branches and edits alone.
+2. Before editing, create a GitHub issue titled `[QuantLab] <task>` with PC, scope and planned tests. Use `start` with that issue number, PC, slug, title and intended paths. Only edit after the shared reservation succeeds on the new `codex/<pc>-<issue>-<slug>` branch. Use `reserve` before expanding scope. If blocked, record the dependency and work on non-overlapping tasks.
+3. During longer work run `check --watch 300` in a separate session, monitor it, check issue updates at milestones and stop the watcher before publishing. If polling is unavailable, run `check` at least every five minutes during active work. Post significant progress and blockers to the issue and board. Never silently take an old reservation.
+4. For research, register the hypothesis, dataset IDs and assumptions with `start`. Use the allocated number. Reserve the shared experiment log only when ready to append evidence. Preserve failed trials and other PCs' findings. Keep private datasets and trading records local.
+5. Before publishing, run `check`, integrate any new `origin/dev` work, review the staged diff and commit only the task files. Use `publish --note "..."` for tests, lint, integration into `dev` and release of reservations. Verify the remote commit, then close the GitHub issue with results and outstanding risks. Keep the issue open on failure. Never bypass coordination with a direct push to `dev`.
+
+Read-only questions need no reservation. If GitHub is unavailable, preserve local work and report what is blocked. Do not claim coordination or publication succeeded.
+
 ## Branch and release policy
 
 - **Development on both PCs** — The desktop and laptop each use `dev` tracking `origin/dev`. Both can develop, test, commit and push. On the laptop use a [separate development clone](docs/PAPER_WORKER_GUIDE.md#development-on-both-pcs). Never develop in the running worker's checkout.
 - **Coordinate concurrent work** — Check the branch, upstream and local changes, then fetch `origin/dev` before editing and again before publishing. Fast-forward a clean, behind-only branch. If the other PC pushed meanwhile, preserve both sets of changes, integrate them locally and rerun affected checks. Never discard changes or force-push.
-- After each stable development update, run the relevant checks, review the staged diff, commit the verified changes and push to `origin/dev`. Confirm the remote commit and report it. If checks or publishing fail, report what remains unpushed. Keep unrelated work, credentials, local data and account exports out of commits.
+- Publish each verified development update through the workflow above and report the commit or what remains unpushed. Keep unrelated work, credentials, local data and account exports out of commits.
 - **Laptop paper checkout** — Run the released app and paper worker from `main` tracking `origin/main`. Update this checkout only from `origin/main`. Follow the [laptop update guidance](docs/PAPER_WORKER_GUIDE.md#branches-and-releases).
 - **Merge `dev` into `main` only when the user explicitly requests that release.** This includes fast-forwards and direct pushes of development commits to `main`. Approval applies to one release. Passing tests, publishing to `dev` or updating the laptop never authorizes a merge. A merge alone does not authorize deployment or a worker restart.
 

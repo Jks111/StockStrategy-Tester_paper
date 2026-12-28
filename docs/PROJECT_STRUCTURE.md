@@ -6,6 +6,7 @@
 
 | Task | Start here | Related tests |
 | --- | --- | --- |
+| Coordinate desktop and laptop changes | [Development workflow](DEVELOPMENT.md) and [coordination tool](../scripts/coordinate.py) | [Two-clone tests](../tests/test_coordination.py) |
 | Change a strategy or register one | [Strategy modules](../src/quantlab/strategies/) and [registry](../src/quantlab/strategies/__init__.py) | [Strategies](../tests/strategies/) |
 | Check backtest execution or saved results | [Engine](../src/quantlab/engine.py), [jobs](../src/quantlab/jobs.py), [storage](../src/quantlab/storage.py) | [Core tests](../tests/) |
 | Change the dashboard or API | [Dashboard](../src/quantlab/ui/) and [server](../src/quantlab/server.py) | [HTTP tests](../tests/test_http.py) |

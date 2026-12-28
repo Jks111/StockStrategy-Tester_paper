@@ -29,7 +29,7 @@ python -m venv .venv
 
 Verify `git status -sb` shows `dev...origin/dev` and the local Git role is `development`. Never copy the paper checkout's `.env`, `.quantlab-mode`, `.venv` or `var/` into the development folder. Both laptop clones have the same hostname, so copying the paper permission would enable trading in the wrong folder. Use a separate port for the development dashboard, for example `.\.venv\Scripts\python.exe run.py serve --port 8766 --open` if free. Verify the development banner and keep both workers stopped there.
 
-On either PC, fetch `origin/dev` before editing and before pushing. When the checkout is clean and only behind, use `git merge --ff-only origin/dev`. If both PCs have commits, preserve local work, integrate the other PC's changes and test the combined result. Push verified work to `origin/dev` without force. Coordinate overlapping edits directly. Git shares committed code and documentation. Local datasets, plans and SQLite records remain separate.
+On either development PC, follow the [shared development workflow](DEVELOPMENT.md). Start each task on its own branch from `origin/dev`. Register the task and reserve its files before editing. The coordination tool publishes verified work to `dev` and never targets `main`. Keep local datasets, plans and SQLite records separate.
 
 ## One computer per paper account
 
