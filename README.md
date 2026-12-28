@@ -5,14 +5,6 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ## In progress
 
-### [#7](https://github.com/Jks111/StockStrategy-Tester_paper/issues/7) · Protect order reconciliation and correct weekly monitoring and replay
-
-desktop · **testing** · 2026-12-28T23:19:38+00:00 · codex/desktop-7-weekly-protection
-
-Paths: docs/PAPER_WORKER_GUIDE.md, src/quantlab/fast_report.py, src/quantlab/fast_shadow.py, src/quantlab/monitor/contract.py, src/quantlab/monitor/web/app.js, src/quantlab/paper_basket.py, src/quantlab/ui/weekly-observation.js, src/quantlab/weekly_execution.py, src/quantlab/weekly_latency.py, src/quantlab/weekly_outcomes.py, src/quantlab/weekly_trial.py, src/quantlab/weekly_watch.py, src/quantlab/worker_weekly.py, tests/paper/monitor.test.cjs, tests/paper/test_fast_shadow.py, tests/paper/test_weekly_outcomes.py, tests/paper/test_worker_weekly.py, tests/paper/weekly-results.test.cjs
-
-Six fixes implemented. Checking integrated suite, reservations and dev head before publication.
-
 ### [#6](https://github.com/Jks111/StockStrategy-Tester_paper/issues/6) · Test weekly data gaps, entry bands and execution policies
 
 laptop · **working** · 2026-12-28T23:09:32+00:00 · codex/laptop-6-weekly-execution
@@ -28,6 +20,16 @@ Assumptions: 2025-01-02 through 2026-12-11. Shared $10,000, 8bp plus $0.01 each 
 Verified frozen inputs and all five 033 control offsets. Running 120 combinations and four stress cases offline.
 
 ## History
+
+### [#7](https://github.com/Jks111/StockStrategy-Tester_paper/issues/7) · Protect order reconciliation and correct weekly monitoring and replay
+
+desktop · **done** · 2026-12-28T23:21:31+00:00 · codex/desktop-7-weekly-protection
+
+Paths: docs/PAPER_WORKER_GUIDE.md, src/quantlab/fast_report.py, src/quantlab/fast_shadow.py, src/quantlab/monitor/contract.py, src/quantlab/monitor/web/app.js, src/quantlab/paper_basket.py, src/quantlab/ui/weekly-observation.js, src/quantlab/weekly_execution.py, src/quantlab/weekly_latency.py, src/quantlab/weekly_outcomes.py, src/quantlab/weekly_trial.py, src/quantlab/weekly_watch.py, src/quantlab/worker_weekly.py, tests/paper/monitor.test.cjs, tests/paper/test_fast_shadow.py, tests/paper/test_weekly_outcomes.py, tests/paper/test_worker_weekly.py, tests/paper/weekly-results.test.cjs
+
+Protected fills, cancellations and eligibility. Validated paper and shadow comparisons. Full Python suite, Ruff and nine JS tests passed. No deployment. Older reports require regeneration.
+
+[Integrated commit](https://github.com/Jks111/StockStrategy-Tester_paper/commit/20321fb2a64e0eee3fcf9adb0246778d4e1ede8c)
 
 ### [#5](https://github.com/Jks111/StockStrategy-Tester_paper/issues/5) · Merge main release 8d60470 into dev
 

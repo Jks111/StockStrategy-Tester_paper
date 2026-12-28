@@ -97,6 +97,7 @@
       "base": "3e566c923e7ee352e2141410de40a1d622cec9d9",
       "branch": "codex/desktop-7-weekly-protection",
       "clone": "5bbd8262f7d94f0288369c7aec92b1a9",
+      "commit": "20321fb2a64e0eee3fcf9adb0246778d4e1ede8c",
       "files": [
         "docs/PAPER_WORKER_GUIDE.md",
         "src/quantlab/fast_report.py",
@@ -118,11 +119,11 @@
         "tests/paper/weekly-results.test.cjs"
       ],
       "issue": 7,
-      "note": "Six fixes implemented. Checking integrated suite, reservations and dev head before publication.",
+      "note": "Protected fills, cancellations and eligibility. Validated paper and shadow comparisons. Full Python suite, Ruff and nine JS tests passed. No deployment. Older reports require regeneration.",
       "pc": "desktop",
-      "state": "testing",
+      "state": "done",
       "title": "Protect order reconciliation and correct weekly monitoring and replay",
-      "updated": "2026-12-28T23:19:38+00:00"
+      "updated": "2026-12-28T23:21:31+00:00"
     }
   },
   "version": 1
