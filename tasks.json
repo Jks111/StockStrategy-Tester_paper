@@ -81,6 +81,7 @@
       "datasets": "001-019 frozen prices, IEX 5c942c1f805c, SIP 9b875e8ec7c5, quote+open dcdcea803960a1f2549423450a8b7bae124cd8e2e78acc4db668ee651f867834; 033 BC paths feb20bd6616c.",
       "files": [
         "docs/research/WEEKLY_EXECUTION_034.md",
+        "scripts/experiments/weekly_execution_034.html",
         "scripts/experiments/weekly_execution_034.py",
         "tests/test_execution_034.py"
       ],
@@ -89,7 +90,7 @@
       "pc": "laptop",
       "state": "working",
       "title": "Test weekly data gaps, entry bands and execution policies",
-      "updated": "2026-12-28T23:03:21+00:00"
+      "updated": "2026-12-28T23:09:27+00:00"
     }
   },
   "version": 1
