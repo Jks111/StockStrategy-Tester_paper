@@ -18,7 +18,7 @@ from .data.providers import NY, Alpaca, request_json
 from .domain import instant
 from .strategies.insiders import POOL
 from .strategies.weekly_peers import JOINT, NAMES
-from .weekly_outcomes import fast_result, read_weekly
+from .weekly_outcomes import fast_result, matches_paper, paper_fills, read_weekly
 from .weekly_trial import CUTOFF, cents, good, replay
 from .worker_weekly import week_dates
 
@@ -145,23 +145,7 @@ def actual(db, account, day):
     with closing(
         sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.25)
     ) as conn:
-        rows = conn.execute(
-            """SELECT strategy,symbol,qty,avg,status FROM paper_basket_orders
-                WHERE account=? AND day=? AND side='buy' ORDER BY rowid""",
-            (account, day),
-        ).fetchall()
-    by_slot = {}
-    for arm, symbol, qty, avg, status in rows:
-        if arm not in NAMES:
-            continue
-        slot = by_slot.setdefault((arm, symbol), dict(arm=arm, symbol=symbol, qty="0", spent=0))
-        slot["status"] = status
-        if D(qty or 0) > 0 and D(avg or 0) > 0:
-            previous = D(slot["qty"])
-            total = previous + D(qty)
-            mean = (previous * D(slot.get("avg", 0)) + D(qty) * D(avg)) / total
-            slot.update(qty=str(total), avg=str(mean), spent=cents(total * mean))
-    return list(by_slot.values())
+        return paper_fills(conn, account, day)
 
 
 def comparison(session, paper):
@@ -474,14 +458,16 @@ class WeeklyWatch:
                 seconds=CUTOFF
             ):
                 session.update(final=True, models=replay(session, CUTOFF))
-            result["comparison"] = comparison(session, actual(self.db, account, session["day"]))
-            result["simulation"] = fast_result(
+            simulation = fast_result(
                 self.root.parent, account, session["day"], session["plan"]
             )
             uri = self.db.resolve().as_uri() + "?mode=ro"
             with closing(sqlite3.connect(uri, uri=True, timeout=0.25)) as db:
                 db.execute("PRAGMA query_only=ON")
                 db.execute("BEGIN")
+                paper = paper_fills(db, account, session["day"])
+                result["comparison"] = comparison(session, paper)
+                result["simulation"] = simulation if matches_paper(simulation, paper) else None
                 result["weekly"] = read_weekly(
                     db, account, self.root.parent, session["day"], self.clock()
                 )

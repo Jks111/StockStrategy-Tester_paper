@@ -43,6 +43,7 @@ test('phone overview splits missed slots, partial and pending and labels open wi
   assert.match(report,/20s model/);
   assert.match(report,/5s model/);
   assert.match(report,/No live 5s samples/);
+  assert.match(report,/2 slots excluded for unverified fractional eligibility/);
   const delayed=ctx.fastComparison({...weekly,simulation:{...simulation,
     adjusted:{fills:4,spent:132000},matched:4,unfilled:1}}).valueText;
   assert.match(delayed,/5s with delays/);
@@ -66,6 +67,7 @@ test('laptop report uses paper outcomes and clears the previous view',()=>{
   panel.fastView({simulation,comparison});
   assert.equal(nodes['fast-books'].children.length,3);
   assert.match(nodes['fast-note'].textContent,/1,200.00 more/);
+  assert.match(nodes['fast-context'].textContent,/2 slots excluded for unverified fractional eligibility/);
   panel.fastView({simulation:{...simulation,adjusted:{fills:4,spent:132000},
     latency:{start:10,delay:5,confirmation:25,matched:4,unfilled:1}},comparison});
   assert.equal(nodes['fast-books'].children.length,4);

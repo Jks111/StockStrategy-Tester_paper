@@ -52,6 +52,7 @@ def render(folder, result):
             "budget": "Insufficient room",
             "submitted": "Reserved",
             "ineligible": "Ineligible asset",
+            "unverified": "Skipped · eligibility unverified",
             "held": "Held or blocked",
         }.get(row["status"], row["status"])
         data = [
@@ -90,7 +91,7 @@ def render(folder, result):
     {timing}
     <p>The 5s model reserves each buy separately. Both replays use completed IEX opening bars,
     IEX asks and delayed consolidated quotes. Live samples are provisional until the audit.
-    {r["recordedPolls"]} live checks audited. Fractional eligibility unverified for {r["unchecked"]} modeled orders.
+    {r["recordedPolls"]} live checks audited. {r["unchecked"]} slots excluded for unverified fractional eligibility.
     Net requires common closing bids and includes estimated costs. Simulated fills may differ from actual orders.</p>
     <div><table><thead><tr><th>Stock</th><th>Strategy</th><th>Paper</th><th>5s model</th>
     <th>With delays</th><th>Source</th><th>5s decision · NY</th><th>5s result</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div></html>"""

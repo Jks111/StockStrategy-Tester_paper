@@ -169,7 +169,12 @@ class Book:
         )
         return D(spend) / 100 / ask
 
-    def decide(self, frame):
+    def decide_verified(self, frame, observations):
+        """Fast study only. Use eligibility known at the poll, never a later answer."""
+        snapshot = next((f for f in reversed(observations) if f["second"] <= frame["second"]), {})
+        self.decide(dict(frame, assets=snapshot.get("assets", {})), require_eligibility=True)
+
+    def decide(self, frame, *, require_eligibility=False):
         now = frame["second"]
         blocked = self.mode == "original" and (
             bool(self.pending()) or any(r.get("fill", -1) + 0.5 > now for r in self.rows)
@@ -178,6 +183,10 @@ class Book:
             if row["status"] != "waiting":
                 continue
             s = row["symbol"]
+            if require_eligibility and frame["assets"].get(s) is not True:
+                # Retry on a later poll if the live worker verifies eligibility.
+                row["reason"] = "ineligible" if frame["assets"].get(s) is False else "unverified"
+                continue
             if frame.get("assets", {}).get(s) is False:
                 row.update(status="ineligible", reason="ineligible")
                 continue

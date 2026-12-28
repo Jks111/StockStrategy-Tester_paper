@@ -36,6 +36,7 @@ from .strategies.opening_ema_trailing import (
     TRAILING_STRATEGIES,
     exit_levels,
 )
+from .weekly_outcomes import UNSENT
 from .worker_activity import CheckTrace, journal_site
 from .worker_daily import day_bounds, initialize, local_day, save_report
 from .worker_performance import performance
@@ -67,7 +68,6 @@ STRATEGY_LIMITS = {
     "mean_reversion": D("900"), "overnight_weekend": D("300"), BUY_HOLD: D("300"),
 }
 RETIRED_INTRADAY = ("opening_ema", *OPTIONAL_DAY_STRATEGIES)
-UNSENT = "Unsent order retired during recovery"
 MAX_SIZING_EQUITY = D(CAPITAL_USD)
 DEFAULT_RESERVE = 10
 MIN_ORDER_USD = D("1")
@@ -215,22 +215,54 @@ class SharesUnavailable(OrderRejected):
     """Alpaca rejected a sell because another order used the shares."""
 
 
+def consistent_fill(row, order):
+    """Never retire an order on a response that loses confirmed shares."""
+    try:
+        if not isinstance(order, dict) or not isinstance(order.get("status"), str) or not order["status"]:
+            return False
+        if any(order.get(field, row[key]) != row[key] for field, key in (
+            ("client_order_id", "cid"), ("symbol", "symbol"), ("side", "side")
+        )):
+            return False
+        qty = D(str(order["filled_qty"]))
+        avg = D(str(order["filled_avg_price"] or "0"))
+        return (
+            qty.is_finite() and avg.is_finite()
+            and qty >= D(row["qty"]) and qty >= 0 and avg >= 0
+            and (qty > 0) == (avg > 0)
+            and (qty > 0 or order["status"] not in {"filled", "partially_filled"})
+        )
+    except (KeyError, ArithmeticError, TypeError, ValueError):
+        return False
+
+
 class Broker(Alpaca):
     def recent_orders(self, pending):
         """One reconciliation read for a batch. Missing IDs still require direct lookup."""
         if len(pending) < 2:
             return {}
-        orders = self.get("/orders?status=all&limit=500&direction=desc")
+        try:
+            orders = self.get("/orders?status=all&limit=500&direction=desc")
+        except ProviderRequestError as error:
+            if not error.retryable and error.status != 404:
+                raise
+            # Individual lookups can still confirm cancellations and unrelated exits.
+            return {}
+        if not isinstance(orders, list):
+            return {}
         known = {}
         for item in orders:
+            if not isinstance(item, dict):
+                return {}
             cid = item.get("client_order_id")
-            if cid not in pending:
+            if not isinstance(cid, str) or cid not in pending:
                 continue
             row = pending[cid]
-            if (cid in known or not item.get("id") or not item.get("status")
-                    or item.get("symbol") != row["symbol"] or item.get("side") != row["side"]):
-                raise PublicError("Conflicting broker order details. Check paper orders.")
-            known[cid] = item
+            if (cid in known or not item.get("id") or item.get("symbol") != row["symbol"]
+                    or item.get("side") != row["side"] or not consistent_fill(row, item)):
+                known[cid] = None  # Require an independent client-ID lookup.
+            else:
+                known[cid] = item
         return known
 
     def get(self, path):
@@ -790,12 +822,19 @@ class PaperBasket:
                         r["unconfirmed"] = True
                         continue
                     raise
+                if not consistent_fill(r, order):
+                    # Preserve the last confirmed state, including partially sold lots.
+                    # The normal unconfirmed gate holds purchases until a later read.
+                    r["unconfirmed"] = True
+                    self.journal("worker", "Conflicting fill · retaining confirmed shares",
+                                 r["strategy"], r["symbol"], db=db, order_id=r["cid"])
+                    continue
                 r["broker_id"] = order.get("id")
                 previous = (r["status"], r["qty"], r["avg"])
                 r.update(
                     status=order["status"],
-                    qty=order["filled_qty"] or "0",
-                    avg=order["filled_avg_price"] or "0",
+                    qty=str(order["filled_qty"]),
+                    avg=str(order["filled_avg_price"] or "0"),
                 )
                 current = (r["status"], r["qty"], r["avg"])
                 if r["strategy"] in WEEKLY and r["side"] == "buy" and r["status"] not in DONE:
@@ -1129,6 +1168,17 @@ class PaperBasket:
         seed = source[1] if source and source[0] == account else None
         return account, seed, frozenset(self.weekly.failed), self.weekly.checked, self.weekly.assets.copy()
 
+    def preload_assets(self, broker, names):
+        if not names:
+            return
+        with ThreadPoolExecutor(max_workers=4) as readers:
+            jobs = [readers.submit(broker.get, "/assets/" + s) for s in names]
+            for name, job in zip(names, jobs):
+                try:
+                    self.weekly.cache_asset(name, job.result())
+                except ProviderRequestError:
+                    continue  # Standard on-demand eligibility check still applies.
+
     def cycle(self, broker):
         # Offline replays supply a simulated broker and never reach Alpaca.
         if isinstance(broker, Broker):
@@ -1298,20 +1348,10 @@ class PaperBasket:
             if self.weekly.issue and self.weekly.issue != previous_issue:
                 self.note(self.weekly.issue)
             if not self.research_only and self.weekly.enabled:
-                if not clock["is_open"] and not pending and not open_orders:
-                    names = weekly_execution.warm_names(self.weekly, session, now)
-                    if names:
-                        with ThreadPoolExecutor(max_workers=4) as readers:
-                            jobs = [readers.submit(broker.get, "/assets/" + s) for s in names]
-                            for name, job in zip(names, jobs):
-                                try:
-                                    info = job.result()
-                                except ProviderRequestError:
-                                    continue  # Standard on-demand eligibility check still applies.
-                                self.weekly.assets[name] = (
-                                    info.get("status") == "active" and info.get("tradable") is True
-                                    and info.get("fractionable") is True
-                                )
+                if clock["is_open"]:
+                    self.weekly.begin_session(session)
+                elif not pending and not open_orders:
+                    self.preload_assets(broker, weekly_execution.warm_names(self.weekly, session, now))
                 entry_pairs = set(self.entry_plan()[1])
                 weekly_symbols = {t for s, t in entry_pairs if s in WEEKLY}
                 if self.weekly.plan.get("entry") == day and clock["is_open"]:
@@ -1462,6 +1502,11 @@ class PaperBasket:
             return wait("orders", "Waiting for open order confirmation" + warnings)
         if urgent or sell_only:
             self.set_entry_gate("exits", "Managing exits first")
+        elif (not pending and not open_orders and not self.research_only
+              and self.weekly.enabled and self.weekly.plan.get("entry") == day
+              and 0 <= minutes < 0.5):
+            # Use the first half-minute to refresh before the completed bar is available.
+            self.preload_assets(broker, self.weekly.opening_checks(weekly_symbols))
         with self.store.connect() as db:
             manual_today = {
                 r[0]
@@ -1945,6 +1990,8 @@ class PaperBasket:
                 self.send_order(broker, cid, strategy, symbol, side, reason, amount)
             except (OrderRejected, OrderUnconfirmed) as error:
                 if isinstance(error, OrderRejected):
+                    if side == "buy" and strategy in LIMIT_ENTRIES:
+                        self.weekly.assets.pop(symbol, None)
                     detail = f"{symbol} {side} rejected. {error}"
                     state = "rejected"
                 else:

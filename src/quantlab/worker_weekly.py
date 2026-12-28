@@ -123,6 +123,9 @@ class Weekly:
         self.retry = 0
         self.issue = None
         self.assets = {}
+        self.trading_session = None
+        self.previously_restricted = set()
+        self.opening_attempts = set()
         self.open_day = None
         self.opens = {}
         self.open_retry = 0
@@ -262,14 +265,34 @@ class Weekly:
                         self.opens[bar.symbol] = price
         return self.opens
 
+    def begin_session(self, day):
+        if self.trading_session != day:
+            # Premarket answers are provisional in both directions.
+            self.previously_restricted = {s for s, ok in self.assets.items() if not ok}
+            self.opening_attempts.clear()
+            self.assets.clear()
+            self.trading_session = day
+        else:
+            # A temporary restriction should not block the rest of the window.
+            self.assets = {s: ok for s, ok in self.assets.items() if ok}
+
+    def opening_checks(self, symbols):
+        # Give premarket restrictions an early recheck. Keep advancing through
+        # the list even when the first few stocks remain unavailable.
+        missing = symbols - self.assets.keys() - self.opening_attempts
+        names = sorted(missing, key=lambda s: (s not in self.previously_restricted, s))[:4]
+        self.opening_attempts.update(names)
+        return names
+
+    def cache_asset(self, symbol, info):
+        self.assets[symbol] = (
+            isinstance(info, dict) and info.get("status") == "active"
+            and info.get("tradable") is True and info.get("fractionable") is True
+        )
+
     def tradable(self, broker, symbol):
         if symbol not in self.assets:
-            info = broker.get("/assets/" + symbol)
-            self.assets[symbol] = (
-                info.get("status") == "active"
-                and info.get("tradable") is True
-                and info.get("fractionable") is True
-            )
+            self.cache_asset(symbol, broker.get("/assets/" + symbol))
         return self.assets[symbol]
 
     def exit(self, strategy, symbol, entry, day, remaining):

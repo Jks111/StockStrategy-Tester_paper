@@ -325,7 +325,7 @@ function fastComparison(report) {
   if(sim.control) box.append(label('Same IEX and consolidated quotes for both models. '+
     (sim.recorded ? sim.recordedPolls+' actual polls.' : 'No live 5s samples.')));
   else box.append(label('Preliminary IEX fills. Consolidated review follows the entry window.'));
-  if(sim.unchecked) box.append(label('Fractional eligibility unverified for '+sim.unchecked+' simulated orders.'));
+  if(sim.unchecked) box.append(label(sim.unchecked+' slots excluded for unverified fractional eligibility.'));
   if(sim.fast.net!=null && sim.paper.net!=null) box.append(div('reason',
     'Bid-marked net · Paper '+signed(sim.paper.net/100)+' · 5s '+signed(sim.fast.net/100)));
   return box;

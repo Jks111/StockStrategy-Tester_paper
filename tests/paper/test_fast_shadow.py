@@ -44,7 +44,8 @@ class SimulationTests(unittest.TestCase):
             blocked=[],
             already_started=False,
         )
-        self.session = dict(day="2026-12-28", plan=fingerprint(names), seed=seed, frames=[])
+        verified = dict(second=60, assets={"X": True, "Y": True})
+        self.session = dict(day="2026-12-28", plan=fingerprint(names), seed=seed, frames=[verified])
         self.frames = [frame(t, ["X"] if t == 60 else ["X", "Y"]) for t in range(60, 300, 5)]
         self.tape = {"X": [quote(61, "11")], "Y": [quote(66)]}
 
@@ -59,6 +60,28 @@ class SimulationTests(unittest.TestCase):
         self.assertEqual(fast["redistributed"], 0)
         live = simulate(self.session, [frame(60, ["X"]), frame(65, ["Y"])], None, closed=False)
         self.assertEqual((live["reserved"], live["available"]), (22000, 0))
+
+    def test_wait_for_observed_eligibility_in_every_replay(self):
+        self.session["frames"] = [
+            dict(second=61, assets={"X": False, "Y": True}),
+            dict(second=85, assets={"X": True, "Y": True}),
+        ]
+        tape = {"X": [quote(61), quote(86), quote(101)], "Y": [quote(66), quote(81)]}
+        model = simulate(self.session, self.frames, tape)
+        x, y = model["rows"]
+        self.assertEqual((x["decision"], x["fill"], y["decision"]), (85, 86, 65))
+        control = simulate(self.session, self.frames, tape, fast=False)
+        self.assertEqual(control["rows"][0]["decision"], 100)
+        profile = dict(first=60, orders={}, delay=1, ack=1)
+        adjusted = delayed(self.session, self.frames, tape, [], profile)
+        self.assertEqual(adjusted["rows"][0]["decision"], 85)
+        self.session["frames"] = []
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        unverified = publish(folder, self.session, [], self.frames, "audited", tape, self.frames, profile)
+        self.assertEqual(unverified["unchecked"], 2)
+        for key in ("fast", "control", "recorded", "adjusted"):
+            self.assertEqual(unverified[key]["spent"], 0)
+        self.assertEqual(unverified["submitted"], 0)
 
     def test_missing_audit_and_late_seed(self):
         with self.assertRaises(ValueError):
@@ -175,8 +198,8 @@ class SimulationTests(unittest.TestCase):
         self.assertIsNone(fast_result(root, "other", report["day"], report["plan"]))
         self.assertIsNone(fast_result(root, "test", report["day"], "wrong"))
         slots = [dict(arm=r["arm"], symbol=r["symbol"], reason="unknown") for r in report["rows"]]
-        phone = projection(report, slots)
+        phone = projection(report, slots, [])
         self.assertEqual(phone["fast"]["fills"], 1)
         self.assertNotIn("rows", phone)
         report["fast"]["secret"] = "bad"
-        self.assertIsNone(projection(report, slots))
+        self.assertIsNone(projection(report, slots, []))

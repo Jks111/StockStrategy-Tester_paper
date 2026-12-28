@@ -102,8 +102,7 @@ def replay(session, frames, tape, paper, profile):
         if not 60 <= sec < CUTOFF or sec <= last:
             raise ValueError("Invalid execution clock")
         confirmed(book, tape, last, sec)
-        prior = [f for f in session["frames"] if f["second"] <= sec]
-        book.decide(dict(frame, assets=prior[-1].get("assets", {}) if prior else {}))
+        book.decide_verified(frame, session["frames"])
         polls += 1
         last = sec
         for row in book.pending():

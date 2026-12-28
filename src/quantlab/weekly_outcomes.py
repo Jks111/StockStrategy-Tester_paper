@@ -9,11 +9,16 @@ from decimal import Decimal, InvalidOperation
 
 from .monitor.contract import WEEKLY_ARMS, validate_fast, validate_weekly
 
+FAST_VERSION = "bc-033-v2"
+UNSENT = "Unsent order retired during recovery"
+
 MESSAGES = {
     "Waiting for a fresh quote": "quote",
     "Waiting for the completed 09:30 IEX opening bar": "opening",
     "Below minimum buy size after cash, ticker, or stop-risk limits": "budget",
     "Asset unavailable for fractional paper trading": "asset",
+    "Weekly paper asset unavailable for fractional trading": "asset",
+    "Order window or quote expired": "timeout",
     "New entries paused for session after external sale": "sale",
     "Deferred opposing order in same check": "opposing",
     "Order window or quote expired before submission": "timeout",
@@ -45,15 +50,19 @@ def summarize(db, account, session, now):
     for arm, symbol, message in db.execute(
         """SELECT strategy,symbol,message FROM main.worker_journal
            WHERE time>=? AND time<? AND kind='decision'
+           AND (time<? OR (message LIKE 'Order window or quote expired%'
+                AND julianday(json_extract(context,'$.evidence.checked_at')) >= julianday(?)
+                AND julianday(json_extract(context,'$.evidence.checked_at')) < julianday(?)))
            AND json_extract(context,'$.account')=? ORDER BY id""",
-        (start.isoformat(), end.isoformat(), account),
+        (start.isoformat(), (end + timedelta(minutes=5)).isoformat(), end.isoformat(),
+         start.isoformat(), end.isoformat(), account),
     ):
         if (arm, symbol) in slots:
             slots[arm, symbol] = decision(message)
     for arm, symbol, qty, status in db.execute(
         """SELECT strategy,symbol,qty,status FROM paper_basket_orders
-           WHERE account=? AND day=? AND side='buy' ORDER BY rowid""",
-        (account, day),
+           WHERE account=? AND day=? AND side='buy' AND reason IS NOT ? ORDER BY rowid""",
+        (account, day, UNSENT),
     ):
         key = arm, symbol
         if key not in slots or slots[key] == "filled":
@@ -71,6 +80,49 @@ def summarize(db, account, session, now):
     return report
 
 
+def paper_fills(db, account, day):
+    """Aggregate cumulative fills by strategy and symbol within the caller's snapshot."""
+    rows = db.execute(
+        """SELECT strategy,symbol,qty,avg,status FROM paper_basket_orders
+           WHERE account=? AND day=? AND side='buy' ORDER BY rowid""",
+        (account, day),
+    )
+    by_slot = {}
+    for arm, symbol, qty, avg, status in rows:
+        if arm not in WEEKLY_ARMS:
+            continue
+        slot = by_slot.setdefault((arm, symbol), dict(arm=arm, symbol=symbol, qty="0", spent=0))
+        slot["status"] = status
+        if Decimal(qty or 0) > 0 and Decimal(avg or 0) > 0:
+            previous = Decimal(slot["qty"])
+            total = previous + Decimal(qty)
+            mean = (previous * Decimal(slot.get("avg", 0)) + Decimal(qty) * Decimal(avg)) / total
+            slot.update(qty=str(total), avg=str(mean), spent=int(total * mean * 100))
+    return list(by_slot.values())
+
+
+def matches_paper(result, paper):
+    """A partial and a completed order can have the same fill count."""
+    if not result:
+        return False
+    try:
+        current = {(p["arm"], p["symbol"]): p for p in paper}
+        seen = set()
+        spent = 0
+        for row in result["rows"]:
+            key = row["arm"], row["symbol"]
+            actual = current.get(key, {})
+            if (key in seen or row["paper"] != actual.get("spent", 0)
+                    or row["paperQty"] != actual.get("qty", "0")
+                    or row["paperAvg"] != actual.get("avg")):
+                return False
+            seen.add(key)
+            spent += row["paper"]
+        return result["paper"]["spent"] == spent
+    except (KeyError, TypeError):
+        return False
+
+
 def fast_result(root, account, day, plan):
     if not account or not re.fullmatch(r"\d{4}-\d\d-\d\d", day):
         return None
@@ -80,15 +132,15 @@ def fast_result(root, account, day, plan):
         if path.stat().st_size > 150_000:
             return None
         result = json.loads(path.read_bytes())
-        if result["version"] == "bc-033-v1" and result["day"] == day and result["plan"] == plan:
+        if result["version"] == FAST_VERSION and result["day"] == day and result["plan"] == plan:
             return result
     except (OSError, ValueError, KeyError, TypeError):
         pass
     return None
 
 
-def projection(result, slots):
-    if not result:
+def projection(result, slots, paper):
+    if not result or not matches_paper(result, paper):
         return None
     try:
         if {(r["arm"], r["symbol"]) for r in result["rows"]} != {
@@ -138,9 +190,11 @@ def read_weekly(db, account, root, day=None, now=None):
         if session["day"] != day or not set(session["seed"]["picks"]) <= WEEKLY_ARMS:
             return None
         report = summarize(db, account, session, now or datetime.now(timezone.utc))
-        sim = projection(fast_result(root, account, day, session.get("plan")), report["slots"])
-        if sim:
-            report["simulation"] = sim
+        result = fast_result(root, account, day, session.get("plan"))
+        if result:
+            sim = projection(result, report["slots"], paper_fills(db, account, day))
+            if sim:
+                report["simulation"] = sim
         return report
     except (
         OSError,

@@ -11,10 +11,12 @@ from . import weekly_latency
 from .ac_data import Sources
 from .ac_watch import seed_session
 from .fast_report import render
+from .weekly_outcomes import FAST_VERSION
 from .weekly_trial import CUTOFF, Book, confirmed, sample
 from .weekly_watch import actual, encode, fingerprint, normalize, write
 
-VERSION = "bc-033-v1"
+# The raw IEX input format is independent of the report's eligibility policy.
+INPUT_VERSION = "bc-033-v1"
 
 
 def names_for(seed):
@@ -73,8 +75,7 @@ def simulate(session, frames, tape, fast=True, closed=True):
             confirmed(book, tape, last, sec)
         else:
             sample(book, frame, used)
-        prior = [f for f in session["frames"] if f["second"] <= sec]
-        book.decide(dict(frame, assets=prior[-1].get("assets", {}) if prior else {}))
+        book.decide_verified(frame, session["frames"])
         checks += 1
         last = sec
     if closed:
@@ -116,6 +117,7 @@ def compare(session, paper, model, phase, control=None, recorded=None):
                 arm=r["arm"],
                 symbol=r["symbol"],
                 paper=item.get("spent", 0),
+                paperQty=item.get("qty", "0"),
                 simulated=r["spent"],
                 status=r["reason"],
                 decision=r.get("decision"),
@@ -126,7 +128,7 @@ def compare(session, paper, model, phase, control=None, recorded=None):
         )
     keys = {(t["arm"], t["symbol"]) for t in rows}
     return dict(
-        version=VERSION,
+        version=FAST_VERSION,
         day=session["day"],
         plan=session["plan"],
         phase=phase,
@@ -142,7 +144,7 @@ def compare(session, paper, model, phase, control=None, recorded=None):
         control=metrics(control["rows"], session) if control else None,
         recorded=metrics(recorded["rows"], session) if recorded else None,
         recordedPolls=recorded["checks"] if recorded else 0,
-        unchecked=sum(r["amount"] > 0 and r.get("eligible") is None for r in rows),
+        unchecked=sum(r["reason"] == "unverified" for r in rows),
         rows=matched,
     )
 
@@ -180,7 +182,7 @@ def audited_run(root, account, path, source, backfill=False):
     day = path.stem
     folder = root / "bc-shadow" / fingerprint(account)
     cache = folder / f"{day}.iex.gz"
-    tag = fingerprint([session["seed"], session["audit"]["sha"], VERSION])
+    tag = fingerprint([session["seed"], session["audit"]["sha"], INPUT_VERSION])
     if cache.exists():
         saved = json.loads(gzip.decompress(cache.read_bytes()))
         if saved["tag"] != tag or saved["digest"] != fingerprint(saved["frames"]):

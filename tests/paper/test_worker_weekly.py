@@ -11,12 +11,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from test_research import temporary
 
+from quantlab.data.providers import ProviderRequestError
 from quantlab.paper_basket import (
     DEFAULT_RESERVE,
     EXIT_ONLY,
     MAX_SIZING_EQUITY,
     STRATEGY_LIMITS,
     Broker,
+    OrderRejected,
     PaperBasket,
 )
 from quantlab.storage import Store
@@ -390,7 +392,7 @@ class WeeklyPaperTest(unittest.TestCase):
         self.assertFalse(set(names)&set(warm_names(self.worker.weekly,START,opening-timedelta(minutes=1))))
         self.assertEqual(warm_names(self.worker.weekly,START,opening),[])
 
-    def test_batch_and_concurrent_reads_with_local_broker(self):
+    def offline_broker(self):
         # The in-memory double subclasses Broker to exercise its batched read path.
         self.enterContext(patch("quantlab.machine.paper_enabled", return_value=True))
 
@@ -400,7 +402,12 @@ class WeeklyPaperTest(unittest.TestCase):
                 inner.order=self.orders.append
                 inner.quotes=self.broker.quotes
                 inner.history=self.broker.history
-        broker=FakeBroker()
+        broker = FakeBroker()
+        broker.cancel = Mock()
+        return broker
+
+    def test_batch_and_concurrent_reads_with_local_broker(self):
+        broker = self.offline_broker()
         self.worker.cycle(broker)
         self.assertEqual(len(self.orders),18)
         rows=[dict(o,id="broker"+str(i),status="new",filled_qty="0",filled_avg_price=None)
@@ -412,6 +419,138 @@ class WeeklyPaperTest(unittest.TestCase):
         self.assertEqual(self.worker.account_summary["reserved_pending"],4500)
         self.assertEqual(sum(call.args[0].startswith("/orders?status=all") for call in broker.get.call_args_list),1)
         self.assertFalse(any(call.args[0].startswith("/orders:") for call in broker.get.call_args_list))
+
+    def test_batch_timeout_at_cutoff_cancels_all_confirmed_entries(self):
+        broker = self.offline_broker()
+        self.worker.cycle(broker)
+        orders = {o["client_order_id"]: dict(o, id=str(i), status="new", filled_qty="0",
+                                           filled_avg_price=None) for i, o in enumerate(self.orders)}
+        self.orders.clear()
+
+        def read(path):
+            if path.startswith("/orders?status=all"):
+                raise ProviderRequestError("timeout", retryable=True)
+            if path.startswith("/orders:"):
+                return orders[path.split("=")[-1]]
+            if path.startswith("/orders?status=open"):
+                return list(orders.values())
+            return self.get(path)
+
+        broker.get.side_effect = read
+        self.stamp = START + "T14:35:01Z"
+        self.worker.cycle(broker)
+        self.assertCountEqual([c.args[0] for c in broker.cancel.call_args_list], map(str, range(18)))
+        self.assertFalse(self.orders)
+
+    def test_failed_batch_and_unconfirmed_orders_allow_unrelated_scheduled_exit(self):
+        broker = self.offline_broker()
+        self.stamp = "2026-12-18T20:59:49Z"
+        with self.store.connect() as db:
+            for symbol, status in [("B", "filled"), ("X", "new"), ("Y", "new")]:
+                db.execute("INSERT INTO paper_basket_orders VALUES (?,?,?,?,?,?,?,?,?,?,?)", (
+                    symbol, "test", FOLLOW, symbol, START, "buy", status,
+                    "1" if symbol == "B" else "0", "100" if symbol == "B" else "0", 0, "test",
+                ))
+        self.positions["B"] = 1
+
+        def read(path):
+            if path.startswith(("/orders?status=all", "/orders:")):
+                raise ProviderRequestError("timeout", retryable=True)
+            return self.get(path)
+
+        broker.get.side_effect = read
+        self.worker.cycle(broker)
+        self.assertEqual([(o["symbol"], o["side"], o["qty"]) for o in self.orders], [("B", "sell", "1")])
+        broker.cancel.assert_not_called()
+
+    def test_regressing_terminal_fill_freezes_entries_until_direct_confirmation(self):
+        broker = self.offline_broker()
+        order, opened = self.pending_weekly(partial=True)
+        other = dict(order, id="two", client_order_id="weekly2", status="new", symbol="K",
+                     filled_qty="0", filled_avg_price=None)
+        with self.store.connect() as db:
+            db.execute("INSERT INTO paper_basket_orders VALUES (?,?,?,?,?,?,?,?,?,?,?)", (
+                "weekly2", "test", FOLLOW, "K", START, "buy", "intent", "0", "0", 0, "test",
+            ))
+            for s in "CDEFGHIJ":
+                symbol = "SYM" + s
+                self.positions[symbol] = 10
+                db.execute("INSERT INTO paper_basket_orders VALUES (?,?,?,?,?,?,?,?,?,?,?)", (
+                    "held" + s, "test", "buy_hold", symbol, "2026-12-10", "buy", "filled",
+                    "10", "100", 0, "test",
+                ))
+        self.worker.journal("intent", "weekly", FOLLOW, "K", order_id="weekly2", side="buy",
+                            notional="250", limit_price="101")
+        batch = [order, other]
+        opened[:] = [other]
+        direct = dict(order, status="canceled", filled_qty="0", filled_avg_price=None)
+
+        def read(path):
+            if path.startswith("/orders?status=all"):
+                return batch
+            if path.startswith("/orders?status=open"):
+                return opened
+            if path.endswith("=weekly1"):
+                return direct
+            return self.get(path)
+
+        broker.get.side_effect = read
+        self.worker.ledger(broker, "test")
+        batch[0] = direct.copy()
+        self.worker.cycle(broker)
+        self.assertFalse(self.orders)
+        self.assertEqual(self.worker.account_summary["invested"], 8100)
+        with self.store.connect() as db:
+            row = db.execute("SELECT status,qty,avg FROM paper_basket_orders WHERE cid='weekly1'").fetchone()
+            self.assertEqual(tuple(row), ("partially_filled", "1", "100.00"))
+        self.worker = PaperBasket(self.store)
+        direct.update(filled_qty="1", filled_avg_price="100.00")
+        self.worker.cycle(broker)
+        self.assertEqual(self.worker.account_summary["reserved_pending"], 250)
+        self.assertEqual(sum(float(o["notional"]) for o in self.orders), 650)
+
+    def test_open_refreshes_both_eligibility_changes_and_retries_restricted_stock(self):
+        self.blocked.add("A")
+        self.broker.get.side_effect = lambda p: (
+            dict(is_open=False, timestamp=START+"T14:28:00Z", next_open=START+"T14:30:00Z")
+            if p == "/clock" else self.get(p))
+        self.worker.cycle(self.broker)
+        self.assertFalse(self.worker.weekly.assets["A"])
+        self.assertTrue(self.worker.weekly.assets["B"])
+        self.blocked = {"B"}
+        self.broker.get.side_effect = self.get
+        self.stamp = START+"T14:30:05Z"
+        self.worker.cycle(self.broker)
+        self.assertTrue(self.worker.weekly.assets["A"])
+        self.assertFalse(self.worker.weekly.assets["B"])
+        self.stamp = START+"T14:31:05Z"
+        self.worker.cycle(self.broker)
+        self.assertEqual(sum(o["symbol"] == "A" for o in self.orders), 2)
+        self.assertFalse(any(o["symbol"] == "B" for o in self.orders))
+        self.blocked.clear()
+        self.settle()
+        self.assertEqual([o["symbol"] for o in self.orders], ["B"] * 3)
+
+    def test_direct_sell_regression_cannot_reopen_sold_shares(self):
+        with self.store.connect() as db:
+            db.execute("INSERT INTO paper_basket_orders VALUES (?,?,?,?,?,?,?,?,?,?,?)", (
+                "exit", "test", FOLLOW, "B", START, "sell", "partially_filled", "2", "100", 0, "test",
+            ))
+        for bad in ("1", "NaN", "-1", None):
+            self.broker.get.side_effect = None
+            self.broker.get.return_value = dict(status="canceled", filled_qty=bad, filled_avg_price="100")
+            row, = self.worker.ledger(self.broker, "test")
+            self.assertTrue(row["unconfirmed"])
+            self.assertEqual((row["status"], row["qty"]), ("partially_filled", "2"))
+        self.broker.get.return_value = dict(status="filled", filled_qty="3", filled_avg_price="101")
+        row, = self.worker.ledger(self.broker, "test")
+        self.assertEqual((row["status"], row["qty"]), ("filled", "3"))
+
+    def test_rejection_invalidates_cached_eligibility(self):
+        self.broker.order.side_effect = OrderRejected("fixture")
+        self.worker.cycle(self.broker)
+        symbol = self.broker.order.call_args.args[0]["symbol"]
+        self.assertNotIn(symbol, self.worker.weekly.assets)
 
     def test_holidays_and_old_lots(self):
         self.assertEqual(week_dates("2026-12-21")[-1], "2026-12-24")

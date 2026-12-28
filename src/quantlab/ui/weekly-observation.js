@@ -61,6 +61,7 @@ const weeklyObservation = (() => {
     'waiting 20s': 'Waiting for discount', 'waiting for close': 'No completed minute',
     quote: 'No fresh ask', band: 'Outside opening band', submitted: 'Reserved',
     held: 'Held or blocked', ineligible: 'Ineligible asset', missing: 'Missing opening bar', cutoff: 'Expired',
+    unverified: 'Skipped · eligibility unverified',
     filled: 'Filled', partial: 'Partial fill', 'part expired': 'Partial at cutoff'
   };
   let busy = false, enabled = false, selected = '', basket, serial = 0;
@@ -152,7 +153,10 @@ const weeklyObservation = (() => {
         msg==='Waiting for the completed 09:30 IEX opening bar' ? 'opening' :
         msg.endsWith('waiting for open order confirmation') ? 'blocked' :
         msg==='Below minimum buy size after cash, ticker, or stop-risk limits' ? 'budget' :
-        msg==='Asset unavailable for fractional paper trading' ? 'asset' : 'unknown';
+        ['Asset unavailable for fractional paper trading',
+          'Weekly paper asset unavailable for fractional trading'].includes(msg) ? 'asset' :
+        ['Order window or quote expired','Order window or quote expired before submission'].includes(msg) ?
+          'timeout' : 'unknown';
       codes.set(arm+'/'+symbol,reason);
     }
     const after = await api('paper-basket/activity');
@@ -225,7 +229,7 @@ const weeklyObservation = (() => {
     el('context').textContent=r.polls+' checks · '+dollars(r.available)+' available for weekly entries · '+
       (r.control?'Both replays use completed IEX bars, IEX asks and delayed consolidated fills. '+
         (r.recorded?r.recordedPolls+' live polls captured. ':'No live 5s samples. '):'Preliminary IEX fills. ')+
-      (r.unchecked?'Fractional eligibility unverified for '+r.unchecked+' simulated orders. ':'')+
+      (r.unchecked?r.unchecked+' slots excluded for unverified fractional eligibility. ':'')+
       'Net uses common closing bids and estimated costs when all prices are available.';
     if (r.latency) {
       const t=r.latency;
