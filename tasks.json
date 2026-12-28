@@ -1,0 +1,23 @@
+{
+  "tasks": {
+    "3": {
+      "base": "996245d9b44023ccfbfaa6ca226f83872567242f",
+      "branch": "codex/desktop-3-coordination",
+      "clone": "5bbd8262f7d94f0288369c7aec92b1a9",
+      "files": [
+        "AGENTS.md",
+        "docs/DEVELOPMENT.md",
+        "docs/PROJECT_STRUCTURE.md",
+        "docs/PAPER_WORKER_GUIDE.md",
+        "scripts/coordinate.py",
+        "tests/test_coordination.py"
+      ],
+      "issue": 3,
+      "pc": "desktop",
+      "state": "working",
+      "title": "Coordinate parallel development and simulation studies",
+      "updated": "2026-12-28T17:12:27+00:00"
+    }
+  },
+  "version": 1
+}
