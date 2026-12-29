@@ -7,9 +7,9 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ### [#6](https://github.com/Jks111/StockStrategy-Tester_paper/issues/6) · Test weekly data gaps, entry bands and execution policies
 
-laptop · **working** · 2026-12-28T23:09:32+00:00 · codex/laptop-6-weekly-execution
+laptop · **working** · 2026-12-29T13:36:33+00:00 · codex/laptop-6-weekly-execution
 
-Paths: docs/research/WEEKLY_EXECUTION_034.md, scripts/experiments/weekly_execution_034.html, scripts/experiments/weekly_execution_034.py, tests/test_execution_034.py
+Paths: docs/QUANTLAB_EXPERIMENT_LOG.md, docs/research/WEEKLY_EXECUTION_034.md, scripts/experiments/weekly_execution_034.html, scripts/experiments/weekly_execution_034.py, tests/test_execution_034.py
 
 Study 034 — Using consolidated data only when missing, changing asymmetric entry bands and retrying unresolved weekly limits may raise fills and net profit without excessive drawdown under five-second independent checks.
 
