@@ -1,0 +1,105 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline';style-src 'unsafe-inline'">
+<title>Weekly entries · QuantLab 034</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f4ef;color:#122d33;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1360px,94%);margin:28px auto}h1,h2,p{margin:0 0 .55em}h1{font-size:clamp(29px,4vw,47px);letter-spacing:-.05em;line-height:1.1}h2{font-size:21px;letter-spacing:-.025em}
+header{background:#123c40;color:#fff;padding:27px 30px;border-radius:16px;display:flex;justify-content:space-between;align-items:end;gap:14px;flex-wrap:wrap}
+.kicker,small{font-size:12px;letter-spacing:.085em;text-transform:uppercase;font-weight:650}header small{color:#8de3c0}header p{color:#c3dfda;margin:0}
+article,details{border:1px solid #d5ded7;border-radius:13px;background:#fff;margin:16px 0;padding:20px}
+label{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:13px}
+select{font:inherit;font-size:14px;border:1px solid #ced9d3;border-radius:7px;background:white;padding:8px;color:#143b3c}
+.filters{display:flex;gap:14px;align-items:end;flex-wrap:wrap;margin:15px 0}
+#totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}
+.metric{padding:14px;background:#eff5f1;border-radius:9px}.metric b{font-size:24px;display:block;letter-spacing:-.03em}.metric span{font-size:13px}
+.down{color:#a33624}.up{color:#00734e}.muted,small{color:#526a6d}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;white-space:nowrap}td,th{padding:9px 10px;text-align:right;border-bottom:1px solid #e4e9e6}
+td:first-child,th:first-child{text-align:left}th{position:sticky;top:0;background:#f2f6f3;z-index:1}
+tbody tr:hover{background:#eff6ed}tr.sel{background:#d6f1e4}button{color:#00634c;text-decoration:underline;text-underline-offset:3px;background:none;border:0;padding:0;cursor:pointer;font:inherit;font-weight:600}
+.grid{max-height:58vh;overflow:auto}#plot{width:100%;display:block;min-height:110px}.dot{display:inline-block;width:10px;height:10px;background:#0a8267;border-radius:50%;margin-right:5px}
+summary{font-weight:650;cursor:pointer}a{color:#166c5c}#selected{font-weight:700}#choice{max-width:100%}#explain{margin:0}.tag{border:1px solid #aaced0;border-radius:8px;padding:7px 12px;color:#e4ffef}
+@media(max-width:660px){article,details,header{padding:14px}main{margin:12px auto}.filters{gap:9px}#totals{grid-template-columns:repeat(2,1fr)}.metric b{font-size:21px}}
+</style>
+<main><header><div><small>QuantLab &nbsp; / &nbsp; Study 034 &nbsp; / &nbsp; Offline simulation</small>
+<h1>What changed the fill rate?</h1><p>2 Jan 2025 – 11 Dec 2026 &nbsp; · &nbsp; 100 weeks &nbsp; · &nbsp; 2,392 weekly slots &nbsp; · &nbsp; $10,000 shared portfolio</p></div>
+<div class="tag">120 policies × 5 timings × 5 scenarios</div></header>
+<article><h2 id="verdict"></h2><p id="intro"></p>
+<div class="filters">
+<label>Period<select id="period"><option value="all">Both years</option><option>2025</option><option>2026</option></select></label>
+<label>Execution scenario<select id="scenario"><option value="base">Standard</option><option value="double">Double trading costs</option><option value="strict">Stricter depth</option><option value="route16">16s routing</option><option value="late">Late start + 6s routing</option></select></label>
+<label>Monthly data cost<select id="fee"><option value="0">Already covered · $0</option><option value="99">New subscription · $99</option></select></label>
+<label>Compare against current rules<select id="choice"></select></label></div>
+<p id="selected"></p><div id="totals"></div><p id="explain" class="muted"></p></article>
+<article><h2>Portfolio equity · standard scenario</h2><p class="muted"><span class="dot"></span>Selected &nbsp; <span class="dot" style="background:#8c7583"></span>Current rules &nbsp; · &nbsp; Daily closes at the aligned start, before data fees. Includes all strategies.</p>
+<svg id="plot" viewBox="0 0 1060 230" role="img" aria-label="Portfolio equity comparison"></svg>
+<p id="uncertainty" class="muted"></p></article>
+<article><h2>Explore all combinations</h2>
+<p>The archive assumes planned stocks are eligible for fractional purchases. It lacks the broker checks needed to verify that assumption at each decision. Use these results to compare rules, not to predict paper fills.</p>
+<p>Choose a policy in the table for its comparison above. The band is shown as downside / upside from the opening price. Drawdown is the largest drop between daily closing equity highs and subsequent lows.</p>
+<div class="filters">
+<label>Data<select id="feed"><option value="">All feeds</option></select></label>
+<label>Band<select id="band"><option value="">All bands</option></select></label>
+<label>Order<select id="order"><option value="">All orders</option></select></label>
+<label>Sort by<select id="sort"><option value="net">Net profit</option><option value="filled">Slots filled</option><option value="use">Capital used</option><option value="dd">Lowest drawdown</option><option value="delta_net">Paired gain</option></select></label>
+<b id="count"></b></div>
+<div class="grid"><table><thead><tr><th>Feed · band · order</th><th>Net</th><th>Paired gain</th><th>Fills</th><th>Filled %</th><th>Avg. use</th><th>Drawdown</th><th>Costs</th><th>Timing wins</th><th>Retries</th><th>Over cap</th><th>Screen</th></tr></thead><tbody id="rows"></tbody></table></div></article>
+<details open><summary>How to read this study</summary>
+<p>Every attempted entry uses one strategy and stock slot. One stock can appear in several baskets. Results show the median of five offsets 0–4s after 09:31 New York. Polls repeat every five seconds until 09:35. Average use measures morning holdings at cost relative to original capital. Account net includes other strategies and estimated trading costs. The 2026 return starts from the prior year’s closing balance.</p>
+<p>Paired gains are the median of the five same-offset differences. They can differ from subtracting two medians. Timing wins count offsets with higher net before optional data fees. The screen always shows the original cross-year decision including stress tests, before data fees. It requires higher fills, use and profit with at most 10% more drawdown across both years separately and pooled, plus positive paired gains in each pooled stress and after dropping the best incremental week.</p>
+<p>Open fallback substitutes a consolidated first-minute open only if IEX lacks one. Quote fallback substitutes a fresh consolidated ask only if the IEX quote is missing or invalid. Both applies these two rules independently. Full SIP always uses consolidated data. Quote ages must be under 60s for IEX and 5s for SIP. The optional fee subtracts 12 or 24 full months from net and paired gain for any policy requiring real-time SIP. Other statistics, including drawdown and trading costs, exclude this fee.</p>
+<p>Cap bids at the top of the selected band. Extra adds 0.25% of the opening price to the cap. Retry starts at cap and permits one higher bid. Patient starts 0.15% below the qualifying ask and can retry at cap. Replacements wait for assumed cancellation at 35s and another eligible poll. Over cap counts purchases above the normal ceiling. A slot can be retried only once.</p>
+<p>Base trades include 0.08% and $0.01 per side. Consolidated depth must last 100ms after 1s routing. Strict requires 500ms, double size and one cent improvement. Late starts 15s later. This quote model cannot guarantee a broker fill or reproduce every cancellation. These are exploratory historical estimates. No pending position, account identity or credentials are included.</p>
+<a href="summary.csv">Scenario medians</a> · <a href="paths.csv">Every run</a> · <a href="screen.csv">Stress and uncertainty</a> · <a href="daily.csv">Daily equity</a>
+</details></main>
+<script>
+const data=/*DATA*/null;
+const $=id=>document.getElementById(id);
+const fmt=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+const money=x=>fmt.format(x),signed=x=>(x>0?'+':'')+money(x),pct=x=>x.toFixed(2)+'%';
+const feeds={iex:'IEX',open:'Open fallback',quote:'Quote fallback',both:'Both fallbacks',sip:'Full SIP'};
+const styles={cap:'Cap',extra:'Extra',retry:'Retry',patient:'Patient'};
+const band=b=>b.split('-').map(x=>x+'%').join(' / ');
+const title=r=>feeds[r.feed]+' · '+band(r.band)+' · '+styles[r.order];
+const base='iex/1-1/cap',defs=data.rows.filter(r=>r.case==='base'&&r.period==='all');
+const add=(id,name,val)=>$(id).add(new Option(name,val));
+for(const [k,v] of Object.entries(feeds))add('feed',v,k);
+for(const k of new Set(defs.map(r=>r.band)))add('band',band(k),k);
+for(const [k,v] of Object.entries(styles))add('order',v,k);
+for(const r of defs)add('choice',title(r),r.policy);
+$('choice').value=data.focus;
+$('verdict').textContent=data.verdict;
+$('intro').textContent=data.intro;
+function plot(policy){
+ const ids=data.days.map((d,i)=>i).filter(i=>$('period').value==='all'||data.days[i].startsWith($('period').value));
+ const a=ids.map(i=>data.equity[base][i]),b=ids.map(i=>data.equity[policy][i]);
+ const hi=Math.ceil(Math.max(...a,...b)/250)*250,lo=Math.floor(Math.min(...a,...b)/250)*250;
+ const x=i=>84+954*i/(a.length-1),y=v=>190-170*(v-lo)/(hi-lo);
+ let svg='';
+ for(let i=0;i<5;i++){const p=lo+(hi-lo)*i/4;
+ svg+='<path stroke="#e0e9e7" d="M84 '+y(p)+'H1038"/><text x="74" text-anchor="end" y="'+(y(p)+5)+'">'+money(p)+'</text>';}
+ for(const [seq,color] of [[a,'#8c7583'],[b,'#0a8267']]){
+ svg+='<polyline stroke="'+color+'" stroke-width="2.2" fill="none" points="'+seq.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1)).join(' ')+'"/>';}
+ for(const j of [0,.25,.5,.75,1]){const k=Math.round(j*(a.length-1));svg+='<text x="'+x(k)+'" y="218" text-anchor="'+(j===0?'start':j===1?'end':'middle')+'">'+data.days[ids[k]]+'</text>';}
+ $('plot').innerHTML='<g font-size="14" fill="#526a6d">'+svg+'</g>';
+}
+function render(){
+ const period=$('period').value,scenario=$('scenario').value,id=$('choice').value,sort=$('sort').value;
+ const all=data.rows.filter(r=>r.period===period&&r.case===scenario).map(r=>{
+ const f=r.feed==='iex'?0:+$('fee').value*(period==='all'?24:12);
+ return {...r,net:r.net-f,delta_net:r.delta_net-f,fee:f};});
+ const r=all.find(x=>x.policy===id),b=all.find(x=>x.policy===base);
+ $('selected').textContent=title(r);
+ const vals=[['Net profit',money(r.net),money(b.net)],['Filled slots',r.filled+' / '+r.planned,b.filled],['Fill rate',pct(100*r.filled/r.planned),pct(100*b.filled/b.planned)],['Average use',pct(r.use),pct(b.use)],['Closing drawdown',money(r.dd),money(b.dd)]];
+ $('totals').innerHTML=vals.map(([k,v,c])=>'<div class="metric">'+k+'<b>'+v+'</b><span>Current '+c+'</span></div>').join('');
+ $('explain').textContent='Median misses by reason · '+r.missing_open+' missing open · '+r.no_adjustment+' missing adjustment · '+r.no_quote+' no valid quote · '+r.outside+' outside band · '+r.budget+' budget · '+r.expired+' unfilled orders. Separate medians may not sum. Data fee deducted '+money(r.fee)+'.';
+ plot(id);
+ const z=data.screen[id];
+ $('uncertainty').textContent='Both years, standard model before data fees · Paired net difference '+signed(z.base)+' · 95% four-week bootstrap interval '+signed(z.lo)+' to '+signed(z.hi)+' · After removing the best week '+signed(z.trimmed)+'.';
+ const rows=all.filter(d=>['feed','band','order'].every(k=>!$(k).value||d[k]===$(k).value)).sort((x,y)=>(sort==='dd'?1:-1)*(x[sort]-y[sort]));
+ $('count').textContent=rows.length+' of 120';
+ $('rows').innerHTML=rows.map(d=>'<tr class="'+(id===d.policy?'sel':'')+'"><td><button data-policy="'+d.policy+'">'+title(d)+(d.policy===base?' · Current':'')+'</button></td><td>'+money(d.net)+'</td><td class="'+(d.delta_net>0?'up':d.delta_net<0?'down':'')+'">'+signed(d.delta_net)+'</td>'+[d.filled,pct(100*d.filled/d.planned),pct(d.use),money(d.dd),money(d.cost),d.wins+'/5',d.retries,d.above_cap,data.screen[d.policy].passes?'Pass':'—'].map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('');
+}
+$('rows').addEventListener('click',e=>{if(e.target.dataset.policy){$('choice').value=e.target.dataset.policy;render();$('selected').scrollIntoView({block:'center'});}});
+document.querySelectorAll('select').forEach(el=>el.addEventListener('change',render));render();
+</script></html>
