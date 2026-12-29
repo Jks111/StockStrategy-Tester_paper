@@ -7,9 +7,9 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ### [#8](https://github.com/Jks111/StockStrategy-Tester_paper/issues/8) · Compare weekly retries and ranked replacements
 
-laptop · **working** · 2026-12-29T14:53:00+00:00 · codex/laptop-8-weekly-retries
+laptop · **working** · 2026-12-29T15:22:12+00:00 · codex/laptop-8-weekly-retries
 
-Paths: docs/research/WEEKLY_RETRIES_035.md, scripts/experiments/retry_inputs_035.py, scripts/experiments/weekly_retries_035.html, scripts/experiments/weekly_retries_035.py, tests/test_retries_035.py
+Paths: docs/QUANTLAB_EXPERIMENT_LOG.md, docs/research/WEEKLY_RETRIES_035.md, scripts/experiments/retry_inputs_035.py, scripts/experiments/weekly_retries_035.html, scripts/experiments/weekly_retries_035.py, tests/test_retries_035.py
 
 Study 035 — Retry missed weekly purchases on Tuesday or through the week, with optional decline filters and frozen next-ranked alternatives, to deploy more without eroding profit.
 

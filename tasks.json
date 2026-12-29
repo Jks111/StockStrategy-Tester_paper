@@ -135,6 +135,7 @@
       "cycle": "035",
       "datasets": "001 daily 6500676c1304 and bcf51260bc24, 003-018 frozen inputs, 034 paths 798d0a0b0336, separate historical opening quotes and bars",
       "files": [
+        "docs/QUANTLAB_EXPERIMENT_LOG.md",
         "docs/research/WEEKLY_RETRIES_035.md",
         "scripts/experiments/retry_inputs_035.py",
         "scripts/experiments/weekly_retries_035.html",
@@ -147,7 +148,7 @@
       "pc": "laptop",
       "state": "working",
       "title": "Compare weekly retries and ranked replacements",
-      "updated": "2026-12-29T14:53:00+00:00"
+      "updated": "2026-12-29T15:22:12+00:00"
     }
   },
   "version": 1
