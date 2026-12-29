@@ -7,7 +7,7 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ### [#8](https://github.com/Jks111/StockStrategy-Tester_paper/issues/8) · Compare weekly retries and ranked replacements
 
-laptop · **working** · 2026-12-29T15:22:12+00:00 · codex/laptop-8-weekly-retries
+laptop · **testing** · 2026-12-29T15:25:36+00:00 · codex/laptop-8-weekly-retries
 
 Paths: docs/QUANTLAB_EXPERIMENT_LOG.md, docs/research/WEEKLY_RETRIES_035.md, scripts/experiments/retry_inputs_035.py, scripts/experiments/weekly_retries_035.html, scripts/experiments/weekly_retries_035.py, tests/test_retries_035.py
 
@@ -17,7 +17,7 @@ Data: 001 daily 6500676c1304 and bcf51260bc24, 003-018 frozen inputs, 034 paths 
 
 Assumptions: 2025-01-02 to 2026-12-11 vs 034 IEX 1-1 cap. Same shared 10000 and reserves, 8bp plus 1 cent each side, five phases. Require more fills, higher utilization and net, max 110 percent drawdown each year and pooled, positive pooled stress gains and excluding best week. Exploratory only.
 
-All 100 first-session rankings reproduced. Testing 48 policies across five timings and five scenarios. The first 80 sessions matched 034 daily control equity. Nine synthetic tests passed. Historical coverage collection and offline scoring are in progress.
+Two replays and all control values verified. Running the complete tests and lint.
 
 ## History
 

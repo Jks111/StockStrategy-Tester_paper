@@ -144,11 +144,11 @@
       ],
       "hypothesis": "Retry missed weekly purchases on Tuesday or through the week, with optional decline filters and frozen next-ranked alternatives, to deploy more without eroding profit.",
       "issue": 8,
-      "note": "All 100 first-session rankings reproduced. Testing 48 policies across five timings and five scenarios. The first 80 sessions matched 034 daily control equity. Nine synthetic tests passed. Historical coverage collection and offline scoring are in progress.",
+      "note": "Two replays and all control values verified. Running the complete tests and lint.",
       "pc": "laptop",
-      "state": "working",
+      "state": "testing",
       "title": "Compare weekly retries and ranked replacements",
-      "updated": "2026-12-29T15:22:12+00:00"
+      "updated": "2026-12-29T15:25:36+00:00"
     }
   },
   "version": 1
