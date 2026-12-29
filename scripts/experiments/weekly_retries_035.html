@@ -1,0 +1,129 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline';style-src 'unsafe-inline'">
+<title>Missed weekly purchases · QuantLab 035</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f4ef;color:#122d33;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1360px,94%);margin:28px auto}h1,h2,p{margin:0 0 .55em}h1{font-size:clamp(29px,4vw,47px);letter-spacing:-.05em;line-height:1.1}h2{font-size:21px;letter-spacing:-.025em}
+header{background:#123c40;color:#fff;padding:27px 30px;border-radius:16px;display:flex;justify-content:space-between;align-items:end;gap:14px;flex-wrap:wrap}
+.kicker,small{font-size:12px;letter-spacing:.085em;text-transform:uppercase;font-weight:650}header small{color:#8de3c0}header p{color:#c3dfda;margin:0}
+article,details{border:1px solid #d5ded7;border-radius:13px;background:#fff;margin:16px 0;padding:20px}
+label{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:13px}
+select{font:inherit;font-size:14px;border:1px solid #ced9d3;border-radius:7px;background:white;padding:8px;color:#143b3c}
+.filters{display:flex;gap:14px;align-items:end;flex-wrap:wrap;margin:15px 0}
+#totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}
+.metric{padding:14px;background:#eff5f1;border-radius:9px}.metric b{font-size:24px;display:block;letter-spacing:-.03em}.metric span{font-size:13px}
+.down{color:#a33624}.up{color:#00734e}.muted,small{color:#526a6d}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;white-space:nowrap}td,th{padding:9px 10px;text-align:right;border-bottom:1px solid #e4e9e6}
+td:first-child,th:first-child{text-align:left}th{position:sticky;top:0;background:#f2f6f3;z-index:1}
+tbody tr:hover{background:#eff6ed}tr.sel{background:#d6f1e4}button{color:#00634c;text-decoration:underline;text-underline-offset:3px;background:none;border:0;padding:0;cursor:pointer;font:inherit;font-weight:600}
+.grid{max-height:58vh;overflow:auto}#plot{width:100%;display:block;min-height:110px}.dot{display:inline-block;width:10px;height:10px;background:#0a8267;border-radius:50%;margin-right:5px}
+summary{font-weight:650;cursor:pointer}a{color:#166c5c}#selected{font-weight:700}#choice{max-width:100%}#explain{margin:0}.tag{border:1px solid #aaced0;border-radius:8px;padding:7px 12px;color:#e4ffef}
+@media(max-width:660px){article,details,header{padding:14px}main{margin:12px auto}.filters{gap:9px}#totals{grid-template-columns:repeat(2,1fr)}.metric b{font-size:21px}}
+#matrix td{text-align:center;border:3px solid white;padding:0;border-radius:8px}
+#matrix th{text-align:center}
+#matrix th:first-child{text-align:left}
+#matrix button{color:inherit;text-decoration:none;padding:10px;width:100%;border-radius:8px}
+#matrix button[aria-pressed=true]{box-shadow:inset 0 0 0 3px #162f40}
+#matrix td:first-child{padding:9px;text-align:left;font-weight:600;background:white}
+#matrix td span{display:block;font-size:12px;font-weight:400}
+nav{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}
+nav button{background:#e5f3ed;text-decoration:none;border-radius:6px;padding:8px 12px}
+#detail span{font-size:13px;font-weight:500;display:block}
+#totals small{font-size:11px;letter-spacing:0;text-transform:none}
+@media(max-width:720px){select{max-width:81vw}#matrix td:first-child,#matrix th:first-child{position:sticky;left:0;white-space:normal;min-width:110px}}
+</style>
+<main><header><div><small>QuantLab &nbsp; / &nbsp; Study 035 &nbsp; / &nbsp; Offline simulation</small>
+<h1>What if a weekly buy is missed?</h1><p>2 Jan 2025 – 11 Dec 2026 &nbsp; · &nbsp; 100 weeks &nbsp; · &nbsp; 2,392 planned purchases</p></div>
+<div class="tag">48 policies × 5 start times × 5 scenarios</div></header>
+<article><h2 id="verdict"></h2><p id="intro"></p>
+<div class="filters">
+<label>Period<select id="period"><option value="all">Both years</option><option>2025</option><option>2026</option></select></label>
+<label>Execution scenario<select id="scenario"><option value="base">Standard</option><option value="double">Double trading costs</option><option value="strict">Stricter depth</option><option value="route16">16s routing</option><option value="late">Late start + 6s routing</option></select></label>
+<label>Compare against current rules<select id="choice"></select></label></div>
+<nav><button data-policy="below_close/off/off">Tuesday below Monday close</button><button data-policy="tuesday/off/off">Any eligible Tuesday</button><button data-policy="week/off/off">Rest of week</button><button id="best">Highest combined net</button></nav>
+<p id="selected"></p><div id="totals"></div><p id="explain" class="muted"></p></article>
+<article><h2>Profit gained or lost against the worker</h2>
+<p>Choose a cell to inspect a rule. Rows control retries of the original stock. Columns control when the next-ranked stock can take its place. Each cell shows the median paired difference in portfolio profit and the median number of weekly purchases.</p>
+<div class="grid"><table id="matrix"></table></div>
+<p class="muted">First means the original entry morning. Tue applies only to weeks that started Monday. Later means every remaining morning. A Tuesday price filter only applies to the original stock.</p></article>
+<article><h2>Portfolio equity · standard scenario</h2><p class="muted"><span class="dot"></span>Selected &nbsp; <span class="dot" style="background:#8c7583"></span>Current rules &nbsp; · &nbsp; Daily closes from the 09:31:00 start. Continuous $10,000 account including all strategies.</p>
+<svg id="plot" viewBox="0 0 1070 234" role="img" aria-label="Daily equity for selected policy and current rules"></svg>
+<p id="uncertainty" class="muted"></p></article>
+<article><h2>All comparisons</h2>
+<div class="filters">
+<label>Original retry<select id="rule"><option value="">All</option></select></label>
+<label>First-day replacement<select id="first"><option value="">All</option><option value="off">Off</option><option value="first">On</option></select></label>
+<label>Later replacement<select id="later"><option value="">All</option><option value="off">Off</option><option value="tue">Tuesday</option><option value="rest">Every later session</option></select></label>
+<label>Sort by<select id="sort"><option value="net">Net profit</option><option value="filled">Slots filled</option><option value="use">Capital used</option><option value="dd">Lowest drawdown</option><option value="delta_net">Paired gain</option></select></label>
+<b id="count"></b></div>
+<div class="grid"><table><thead><tr><th>Retry · Replacement</th><th>Net</th><th>Paired gain</th><th>Fills</th><th>Filled %</th><th>Use</th><th>Drawdown</th><th>Trading costs</th><th>Timing wins</th><th>Retry fills</th><th>Substitutes</th><th>Full screen</th></tr></thead><tbody id="rows"></tbody></table></div></article>
+<details open><summary>How to read the results</summary>
+<p>These figures model the paper strategy. Fractional eligibility, route time, cancellation at cutoff and sufficient displayed liquidity are assumptions. No actual orders were placed by this study. Results are exploratory and include periods used in earlier research.</p>
+<p>The five starts are 0–4 seconds after 09:31 New York. Entries use an IEX ask within ±1% of the current day's IEX opening price and a cent-rounded limit. The regular entry window ends at 09:35. The consolidated offer must have enough size for 100ms after one second of routing. Costs are 0.08% and $0.01 per side. The strict test uses double size, 500ms and one cent improvement.</p>
+<p>The Tuesday discount requires an ask and a fill strictly below Monday's adjusted close or open. Red Monday means Monday closed below its own open. Next trading day includes holiday weeks. The rest-of-week rule respects scheduled exits. Still ranked requires continuous requalification using only preceding daily bars.</p>
+<p>When the original is eligible for a retry, substitutes first compete at 09:34. Otherwise they can start at 09:31. A pending order retains its slot. Rankings are fixed before the week and honor each strategy's role. A substitute can displace an original that would have first qualified later.</p>
+<p>Average use measures morning holdings at cost against starting capital. Drawdown is the largest drop between a daily closing peak and a later closing low. The five start times are sensitivity checks. Each number is a separate median. Comparing paired differences can give a different value from subtracting two medians.</p>
+<p>Passing requires more fills, higher utilization and higher net profit with at most 10% more drawdown in both years separately and pooled. Paired gains must also be positive under every pooled stress and after removing the strongest incremental week. The 95% resampling interval uses four-week blocks and does not adjust for choosing among many rules.</p>
+<a href="summary.csv">Scenario medians</a> · <a href="paths.csv">Every run</a> · <a href="screen.csv">Stress and uncertainty</a> · <a href="daily.csv">Daily equity</a> · <a href="aligned_fills.csv">Individual fills at offset zero</a> · <a href="weeks.csv">Weekly differences</a>
+</details></main>
+<script>
+const data=/*DATA*/null;
+const $=id=>document.getElementById(id);
+const fmt=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+const money=x=>fmt.format(x),signed=x=>(x>0?'+':'')+money(x),pct=x=>x.toFixed(2)+'%';
+const base=data.base,defs=data.rows.filter(r=>r.case==='base'&&r.period==='all');
+const title=r=>r.policy===base?'Current worker':data.labels[r.rule]+' · '+(r.first==='first'?(r.later==='off'?'First morning':'First + '+data.replacements[r.later]):data.replacements[r.later]);
+const add=(id,name,val)=>$(id).add(new Option(name,val));
+for(const [k,v] of Object.entries(data.labels))add('rule',v,k);
+for(const r of defs)add('choice',title(r),r.policy);
+$('choice').value=data.primary;
+$('best').dataset.policy=data.focus;
+const passing=Object.values(data.checks).filter(v=>v.passes).length;
+$('verdict').textContent=passing+' of 48 policies passed the full screen.';
+const topRow=defs.find(r=>r.policy===data.focus);
+$('intro').textContent='Highest combined median portfolio net was '+money(topRow.net)+' with '+title(topRow)+'. The initial comparison below isolates Tuesday purchases below Monday’s close. No change was made to the worker.';
+function plot(policy){
+ const ids=data.days.map((d,i)=>i).filter(i=>$('period').value==='all'||data.days[i].startsWith($('period').value));
+ const a=ids.map(i=>data.equity[base][i]),b=ids.map(i=>data.equity[policy][i]);
+ const hi=Math.ceil(Math.max(...a,...b)/250)*250,lo=Math.floor(Math.min(...a,...b)/250)*250;
+ const x=i=>84+954*i/(a.length-1),y=v=>190-170*(v-lo)/(hi-lo);
+ let svg='';
+ for(let i=0;i<5;i++){const p=lo+(hi-lo)*i/4;
+ svg+='<path stroke="#e0e9e7" d="M84 '+y(p)+'H1038"/><text x="74" text-anchor="end" y="'+(y(p)+5)+'">'+money(p)+'</text>';}
+ for(const [seq,color] of [[a,'#8c7583'],[b,'#0a8267']]){
+ svg+='<polyline stroke="'+color+'" stroke-width="2.2" fill="none" points="'+seq.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1)).join(' ')+'"/>';}
+ for(const j of [0,.25,.5,.75,1]){const k=Math.round(j*(a.length-1));svg+='<text x="'+x(k)+'" y="218" text-anchor="'+(j===0?'start':j===1?'end':'middle')+'">'+data.days[ids[k]]+'</text>';}
+ $('plot').innerHTML='<g font-size="14" fill="#526a6d">'+svg+'</g>';
+}
+function render(){
+ const period=$('period').value,scenario=$('scenario').value,id=$('choice').value,sort=$('sort').value;
+ const all=data.rows.filter(r=>r.period===period&&r.case===scenario);
+ const by=Object.fromEntries(all.map(r=>[r.policy,r]));
+ const r=by[id],c=by[base],z=data.checks[id];
+ $('selected').textContent=title(r);
+ const metrics=[['Portfolio net',money(r.net),money(c.net)],['Paired gain',signed(r.delta_net),r.wins+' of 5 starts ahead'],['Fills',r.filled+' / '+r.planned,c.filled],['Filled share',pct(100*r.filled/r.planned),pct(100*c.filled/c.planned)],['Capital used',pct(r.use),pct(c.use)],['Closing drawdown',money(r.dd),money(c.dd)]];
+ $('totals').innerHTML=metrics.map(([n,v,b],i)=>'<div class="metric"><span>'+n+'</span><b>'+v+'</b><small>'+(i===1?'':'Worker ')+b+'</small></div>').join('');
+ $('explain').textContent='First-day original fills '+r.original+' · Retry fills '+r.retry+' · Replacement fills '+r.replacement+' · Unfilled slots '+r.missed+'. Separate medians may not sum.';
+ $('uncertainty').textContent='Standard scenario, both years · Paired gain '+signed(z.base)+' · 95% interval '+signed(z.lo)+' to '+signed(z.hi)+' · Without strongest week '+signed(z.trimmed)+' · Weeks ahead / behind '+z.winning_weeks+' / '+z.losing_weeks;
+ const cols=['None','Tue','Later','First','First + Tue','First + Later'];
+ let grid='<thead><tr><th>Retry ↓ / Substitute →</th>'+cols.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>';
+ for(const [key,name] of Object.entries(data.labels)){
+   grid+='<tr><td>'+name+'</td>';
+   for(const f of ['off','first'])for(const l of ['off','tue','rest']){
+     const x=by[[key,f,l].join('/')],gain=x.delta_net;
+     const color=gain>0?'31,158,121':gain<0?'220,93,55':'118,141,145';
+     grid+='<td style="background:rgba('+color+','+(.07+Math.min(.27,Math.abs(gain)/4000))+')"><button data-policy="'+x.policy+'" aria-pressed="'+(x.policy===id)+'">'+(x.policy===base?'Worker':signed(gain))+'<span>'+x.filled+' fills</span></button></td>';
+   }
+   grid+='</tr>';
+ }
+ $('matrix').innerHTML=grid+'</tbody>';
+ const rows=all.filter(d=>['rule','first','later'].every(k=>!$(k).value||d[k]===$(k).value)).sort((x,y)=>(sort==='dd'?1:-1)*(x[sort]-y[sort]));
+ $('rows').innerHTML=rows.map(d=>'<tr class="'+(id===d.policy?'sel':'')+'"><td><button data-policy="'+d.policy+'">'+title(d)+'</button></td><td>'+money(d.net)+'</td><td class="'+(d.delta_net>0?'up':d.delta_net<0?'down':'')+'">'+signed(d.delta_net)+'</td>'+[d.filled,pct(100*d.filled/d.planned),pct(d.use),money(d.dd),money(d.cost),d.wins+'/5',d.retry,d.replacement,data.checks[d.policy].passes?'Pass':'—'].map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('');
+ $('count').textContent=rows.length+' of 48';
+ plot(id);
+}
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-policy]');if(b){$('choice').value=b.dataset.policy;render();$('selected').scrollIntoView({block:'center'});}});
+for(const k of ['period','scenario','choice','sort','rule','first','later'])$(k).addEventListener('change',render);
+render();
+</script></html>
