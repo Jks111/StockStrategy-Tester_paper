@@ -5,6 +5,18 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ## In progress
 
+### [#9](https://github.com/Jks111/StockStrategy-Tester_paper/issues/9) · Test filtered Tuesday retries and wider weekly replacements
+
+laptop · **working** · 2026-12-29T19:08:09+00:00 · codex/laptop-9-weekly-filters
+
+Paths: docs/research/WEEKLY_FILTERS_036.md, scripts/experiments/filter_inputs_036.py, scripts/experiments/weekly_filters_036.html, scripts/experiments/weekly_filters_036.py, tests/test_filters_036.py
+
+Study 036 — Limit Tuesday retries after red Mondays with four risk filters and combine ranked Monday replacements with wider entry bands to improve net without outsized drawdown.
+
+Data: 001-018 archives, 034 paths 798d0a0b0336, 035 paths 4b881ade17b6 and tapes 5c29fb2ab8db, supplemented historical SIP where wider asks might qualify
+
+Assumptions: 2025-01-02 through 2026-12-11 vs 034 IEX 1-1 cap. Shared 10000 USD. Cross 2 original bands, 5 substitute modes and 33 retry modes. Require higher net, utilization and fills and at most 110 percent drawdown each year and pooled, positive paired stress and trimmed gains. Exploratory only.
+
 ## History
 
 ### [#8](https://github.com/Jks111/StockStrategy-Tester_paper/issues/8) · Compare weekly retries and ranked replacements
