@@ -132,6 +132,7 @@
       "base": "7876789a8857ff5d485a4745151959fdab5962ad",
       "branch": "codex/laptop-8-weekly-retries",
       "clone": "36e559128855420dbafdef5363b92632",
+      "commit": "7a2396741e4ae065d6f2788960c01a453ba3b86e",
       "cycle": "035",
       "datasets": "001 daily 6500676c1304 and bcf51260bc24, 003-018 frozen inputs, 034 paths 798d0a0b0336, separate historical opening quotes and bars",
       "files": [
@@ -144,11 +145,11 @@
       ],
       "hypothesis": "Retry missed weekly purchases on Tuesday or through the week, with optional decline filters and frozen next-ranked alternatives, to deploy more without eroding profit.",
       "issue": 8,
-      "note": "Two replays and all control values verified. Running the complete tests and lint.",
+      "note": "Study 035 compared 48 rules. No policy passed both years. Tuesday below Monday close reduced profit. Keep original rules, consider observing Tuesday after a red Monday in simulation only. No worker changes.",
       "pc": "laptop",
-      "state": "testing",
+      "state": "done",
       "title": "Compare weekly retries and ranked replacements",
-      "updated": "2026-12-29T15:25:36+00:00"
+      "updated": "2026-12-29T15:27:43+00:00"
     }
   },
   "version": 1
