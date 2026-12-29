@@ -5,9 +5,11 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ## In progress
 
+## History
+
 ### [#6](https://github.com/Jks111/StockStrategy-Tester_paper/issues/6) · Test weekly data gaps, entry bands and execution policies
 
-laptop · **testing** · 2026-12-29T13:39:18+00:00 · codex/laptop-6-weekly-execution
+laptop · **done** · 2026-12-29T13:41:15+00:00 · codex/laptop-6-weekly-execution
 
 Paths: docs/QUANTLAB_EXPERIMENT_LOG.md, docs/research/WEEKLY_EXECUTION_034.md, scripts/experiments/weekly_execution_034.html, scripts/experiments/weekly_execution_034.py, tests/test_execution_034.py
 
@@ -17,9 +19,9 @@ Data: 001-019 frozen prices, IEX 5c942c1f805c, SIP 9b875e8ec7c5, quote+open dcdc
 
 Assumptions: 2025-01-02 through 2026-12-11. Shared $10,000, 8bp plus $0.01 each side, five phases. Require higher median net, utilization and fills and <=110% drawdown vs BC in both years and pooled, plus cost, latency and liquidity stress gains. Exploratory only.
 
-All 60 controls matched. No policy passed both years. Testing with 20321fb.
+Study 034 tested 120 combinations and 5 execution scenarios. No policy passed both years. Retain the control and evaluate the wider upper band only in verified forward simulation. No worker changes.
 
-## History
+[Integrated commit](https://github.com/Jks111/StockStrategy-Tester_paper/commit/7876789a8857ff5d485a4745151959fdab5962ad)
 
 ### [#7](https://github.com/Jks111/StockStrategy-Tester_paper/issues/7) · Protect order reconciliation and correct weekly monitoring and replay
 
