@@ -5,6 +5,18 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ## In progress
 
+### [#8](https://github.com/Jks111/StockStrategy-Tester_paper/issues/8) · Compare weekly retries and ranked replacements
+
+laptop · **working** · 2026-12-29T14:41:42+00:00 · codex/laptop-8-weekly-retries
+
+Paths: docs/research/WEEKLY_RETRIES_035.md, scripts/experiments/retry_inputs_035.py, scripts/experiments/weekly_retries_035.html, scripts/experiments/weekly_retries_035.py, tests/test_retries_035.py
+
+Study 035 — Retry missed weekly purchases on Tuesday or through the week, with optional decline filters and frozen next-ranked alternatives, to deploy more without eroding profit.
+
+Data: 001 daily 6500676c1304 and bcf51260bc24, 003-018 frozen inputs, 034 paths 798d0a0b0336, separate historical opening quotes and bars
+
+Assumptions: 2025-01-02 to 2026-12-11 vs 034 IEX 1-1 cap. Same shared 10000 and reserves, 8bp plus 1 cent each side, five phases. Require more fills, higher utilization and net, max 110 percent drawdown each year and pooled, positive pooled stress gains and excluding best week. Exploratory only.
+
 ## History
 
 ### [#6](https://github.com/Jks111/StockStrategy-Tester_paper/issues/6) · Test weekly data gaps, entry bands and execution policies

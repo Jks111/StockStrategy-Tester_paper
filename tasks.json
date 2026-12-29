@@ -126,6 +126,27 @@
       "state": "done",
       "title": "Protect order reconciliation and correct weekly monitoring and replay",
       "updated": "2026-12-28T23:21:31+00:00"
+    },
+    "8": {
+      "assumptions": "2025-01-02 to 2026-12-11 vs 034 IEX 1-1 cap. Same shared 10000 and reserves, 8bp plus 1 cent each side, five phases. Require more fills, higher utilization and net, max 110 percent drawdown each year and pooled, positive pooled stress gains and excluding best week. Exploratory only.",
+      "base": "7876789a8857ff5d485a4745151959fdab5962ad",
+      "branch": "codex/laptop-8-weekly-retries",
+      "clone": "36e559128855420dbafdef5363b92632",
+      "cycle": "035",
+      "datasets": "001 daily 6500676c1304 and bcf51260bc24, 003-018 frozen inputs, 034 paths 798d0a0b0336, separate historical opening quotes and bars",
+      "files": [
+        "docs/research/WEEKLY_RETRIES_035.md",
+        "scripts/experiments/retry_inputs_035.py",
+        "scripts/experiments/weekly_retries_035.html",
+        "scripts/experiments/weekly_retries_035.py",
+        "tests/test_retries_035.py"
+      ],
+      "hypothesis": "Retry missed weekly purchases on Tuesday or through the week, with optional decline filters and frozen next-ranked alternatives, to deploy more without eroding profit.",
+      "issue": 8,
+      "pc": "laptop",
+      "state": "working",
+      "title": "Compare weekly retries and ranked replacements",
+      "updated": "2026-12-29T14:41:42+00:00"
     }
   },
   "version": 1
