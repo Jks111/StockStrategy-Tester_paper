@@ -7,7 +7,7 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ### [#10](https://github.com/Jks111/StockStrategy-Tester_paper/issues/10) · Test cross-strategy intelligence and adaptive sizing
 
-desktop · **working** · 2026-12-31T14:16:13+00:00 · codex/desktop-10-strategy-intelligence
+desktop · **working** · 2026-12-31T14:20:17+00:00 · codex/desktop-10-strategy-intelligence
 
 Paths: docs/research/INTELLIGENCE_037.md, scripts/experiments/intelligence_037.py, tests/test_intelligence_037.py
 
@@ -16,6 +16,8 @@ Study 037 — Partner confirmation, regime, failed break reversal, accumulation 
 Data: 032 paths 71e46f309175, 001 prices 6500676c1304, 011 signals 80c59ae1867b, 018 and 026 SIP d1e0ffcdac26 plus event and add tapes through 031
 
 Assumptions: 2025-01-02 through 2026-12-11, shared USD 10000, 032 fees and fills, 32 subsets, offsets 0 5 10 15, best eligible 2025 net then 2026. Require median net improvement and DD <=110% each year and pooled plus positive pooled paired gain in slow strict double and after best week removed. Exploratory.
+
+Offline quote loader and signal tests verified. Comparing paired simulated schedules.
 
 ### [#9](https://github.com/Jks111/StockStrategy-Tester_paper/issues/9) · Test filtered Tuesday retries and wider weekly replacements
 
