@@ -59,11 +59,11 @@
       ],
       "hypothesis": "A EPS beat divergence B linked suppliers customers and industry peers C deletion reversals D options fear E equal-budget disagreement can deploy idle cash profitably",
       "issue": 12,
-      "note": "039 dated EPS archive extracted. 212 issuer, 219 related and 16 index signals. Historical quote and option data coverage checks in progress.",
+      "note": "039 excludes 37 potentially late forecasts in the main replay. Retain relaxed version for sensitivity only. Testing 10am SIP entries.",
       "pc": "desktop",
       "state": "working",
       "title": "Earnings, business links and unused capital",
-      "updated": "2026-12-31T14:55:09+00:00"
+      "updated": "2026-12-31T14:58:26+00:00"
     },
     "3": {
       "base": "996245d9b44023ccfbfaa6ca226f83872567242f",
