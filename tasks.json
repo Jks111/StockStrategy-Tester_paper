@@ -36,10 +36,11 @@
       ],
       "hypothesis": "A learned confirmation B rank replacement C learned warning D environment specialization E idle reversal can raise net and utilization individually or jointly",
       "issue": 11,
+      "note": "038 design registered. Settled controls, fixed-basket ranking and independent 030 reversal, no worker changes.",
       "pc": "desktop",
       "state": "working",
       "title": "Learned confirmations and independent reversal simulation",
-      "updated": "2026-12-31T14:39:49+00:00"
+      "updated": "2026-12-31T14:40:44+00:00"
     },
     "3": {
       "base": "996245d9b44023ccfbfaa6ca226f83872567242f",

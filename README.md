@@ -7,7 +7,7 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ### [#11](https://github.com/Jks111/StockStrategy-Tester_paper/issues/11) · Learned confirmations and independent reversal simulation
 
-desktop · **working** · 2026-12-31T14:39:49+00:00 · codex/desktop-11-cooperation
+desktop · **working** · 2026-12-31T14:40:44+00:00 · codex/desktop-11-cooperation
 
 Paths: docs/research/COOPERATION_038.md, scripts/experiments/cooperation_038.py, tests/test_cooperation_038.py
 
@@ -16,6 +16,8 @@ Study 038 — A learned confirmation B rank replacement C learned warning D envi
 Data: 001 prices 6500676c1304; 018 weekly IEX/SIP dcdcea803960; 026 bid ask windows d1e0ffcdac26; 030 b6a654cc653b; 031 69455eb4022b; 037 control trades d27f7cc76728
 
 Assumptions: 2025-01-02 to 2026-12-11 exploratory; frozen 032 ten thousand dollars; 31 subsets; higher median net and utilization each year and pooled with DD <=110 percent control; pooled gain survives slow strict double and best week removal; choose by 2025 eligible net
+
+038 design registered. Settled controls, fixed-basket ranking and independent 030 reversal, no worker changes.
 
 ### [#9](https://github.com/Jks111/StockStrategy-Tester_paper/issues/9) · Test filtered Tuesday retries and wider weekly replacements
 
