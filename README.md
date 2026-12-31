@@ -7,9 +7,9 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ### [#11](https://github.com/Jks111/StockStrategy-Tester_paper/issues/11) · Learned confirmations and independent reversal simulation
 
-desktop · **working** · 2026-12-31T14:44:11+00:00 · codex/desktop-11-cooperation
+desktop · **working** · 2026-12-31T14:45:34+00:00 · codex/desktop-11-cooperation
 
-Paths: docs/research/COOPERATION_038.md, scripts/experiments/cooperation_038.py, tests/test_cooperation_038.py
+Paths: docs/QUANTLAB_EXPERIMENT_LOG.md, docs/research/COOPERATION_038.md, scripts/experiments/cooperation_038.py, tests/test_cooperation_038.py
 
 Study 038 — A learned confirmation B rank replacement C learned warning D environment specialization E idle reversal can raise net and utilization individually or jointly
 

@@ -30,6 +30,7 @@
       "cycle": "038",
       "datasets": "001 prices 6500676c1304; 018 weekly IEX/SIP dcdcea803960; 026 bid ask windows d1e0ffcdac26; 030 b6a654cc653b; 031 69455eb4022b; 037 control trades d27f7cc76728",
       "files": [
+        "docs/QUANTLAB_EXPERIMENT_LOG.md",
         "docs/research/COOPERATION_038.md",
         "scripts/experiments/cooperation_038.py",
         "tests/test_cooperation_038.py"
@@ -40,7 +41,7 @@
       "pc": "desktop",
       "state": "working",
       "title": "Learned confirmations and independent reversal simulation",
-      "updated": "2026-12-31T14:44:11+00:00"
+      "updated": "2026-12-31T14:45:34+00:00"
     },
     "3": {
       "base": "996245d9b44023ccfbfaa6ca226f83872567242f",
