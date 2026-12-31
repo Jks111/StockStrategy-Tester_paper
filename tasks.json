@@ -22,6 +22,25 @@
       "title": "Test cross-strategy intelligence and adaptive sizing",
       "updated": "2026-12-31T14:27:56+00:00"
     },
+    "11": {
+      "assumptions": "2025-01-02 to 2026-12-11 exploratory; frozen 032 ten thousand dollars; 31 subsets; higher median net and utilization each year and pooled with DD <=110 percent control; pooled gain survives slow strict double and best week removal; choose by 2025 eligible net",
+      "base": "034507c95cc4045b9f005ffbc6b9c49a1f2b2313",
+      "branch": "codex/desktop-11-cooperation",
+      "clone": "5bbd8262f7d94f0288369c7aec92b1a9",
+      "cycle": "038",
+      "datasets": "001 prices 6500676c1304; 018 weekly IEX/SIP dcdcea803960; 026 bid ask windows d1e0ffcdac26; 030 b6a654cc653b; 031 69455eb4022b; 037 control trades d27f7cc76728",
+      "files": [
+        "docs/research/COOPERATION_038.md",
+        "scripts/experiments/cooperation_038.py",
+        "tests/test_cooperation_038.py"
+      ],
+      "hypothesis": "A learned confirmation B rank replacement C learned warning D environment specialization E idle reversal can raise net and utilization individually or jointly",
+      "issue": 11,
+      "pc": "desktop",
+      "state": "working",
+      "title": "Learned confirmations and independent reversal simulation",
+      "updated": "2026-12-31T14:39:49+00:00"
+    },
     "3": {
       "base": "996245d9b44023ccfbfaa6ca226f83872567242f",
       "branch": "codex/desktop-3-coordination",
