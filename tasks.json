@@ -37,11 +37,11 @@
       ],
       "hypothesis": "A learned confirmation B rank replacement C learned warning D environment specialization E idle reversal can raise net and utilization individually or jointly",
       "issue": 11,
-      "note": "038 reproduces 48 reference rows. Six focused tests passed. Replaying full quote grid and checking execution sensitivity.",
+      "note": "038: 512 paths complete. No qualifying rule. Full suite and lint on 3c33ad0 before dev publication.",
       "pc": "desktop",
-      "state": "working",
+      "state": "testing",
       "title": "Learned confirmations and independent reversal simulation",
-      "updated": "2026-12-31T14:45:34+00:00"
+      "updated": "2026-12-31T14:47:29+00:00"
     },
     "3": {
       "base": "996245d9b44023ccfbfaa6ca226f83872567242f",

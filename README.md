@@ -7,7 +7,7 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ### [#11](https://github.com/Jks111/StockStrategy-Tester_paper/issues/11) · Learned confirmations and independent reversal simulation
 
-desktop · **working** · 2026-12-31T14:45:34+00:00 · codex/desktop-11-cooperation
+desktop · **testing** · 2026-12-31T14:47:29+00:00 · codex/desktop-11-cooperation
 
 Paths: docs/QUANTLAB_EXPERIMENT_LOG.md, docs/research/COOPERATION_038.md, scripts/experiments/cooperation_038.py, tests/test_cooperation_038.py
 
@@ -17,7 +17,7 @@ Data: 001 prices 6500676c1304; 018 weekly IEX/SIP dcdcea803960; 026 bid ask wind
 
 Assumptions: 2025-01-02 to 2026-12-11 exploratory; frozen 032 ten thousand dollars; 31 subsets; higher median net and utilization each year and pooled with DD <=110 percent control; pooled gain survives slow strict double and best week removal; choose by 2025 eligible net
 
-038 reproduces 48 reference rows. Six focused tests passed. Replaying full quote grid and checking execution sensitivity.
+038: 512 paths complete. No qualifying rule. Full suite and lint on 3c33ad0 before dev publication.
 
 ### [#9](https://github.com/Jks111/StockStrategy-Tester_paper/issues/9) · Test filtered Tuesday retries and wider weekly replacements
 
