@@ -7,9 +7,9 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ### [#10](https://github.com/Jks111/StockStrategy-Tester_paper/issues/10) · Test cross-strategy intelligence and adaptive sizing
 
-desktop · **working** · 2026-12-31T14:23:21+00:00 · codex/desktop-10-strategy-intelligence
+desktop · **working** · 2026-12-31T14:24:14+00:00 · codex/desktop-10-strategy-intelligence
 
-Paths: docs/research/INTELLIGENCE_037.md, scripts/experiments/intelligence_037.py, tests/test_intelligence_037.py
+Paths: docs/QUANTLAB_EXPERIMENT_LOG.md, docs/research/INTELLIGENCE_037.md, scripts/experiments/intelligence_037.py, tests/test_intelligence_037.py
 
 Study 037 — Partner confirmation, regime, failed break reversal, accumulation with insider evidence and closed strategy performance may improve 032 net with controlled drawdown
 

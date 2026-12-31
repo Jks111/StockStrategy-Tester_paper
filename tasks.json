@@ -8,6 +8,7 @@
       "cycle": "037",
       "datasets": "032 paths 71e46f309175, 001 prices 6500676c1304, 011 signals 80c59ae1867b, 018 and 026 SIP d1e0ffcdac26 plus event and add tapes through 031",
       "files": [
+        "docs/QUANTLAB_EXPERIMENT_LOG.md",
         "docs/research/INTELLIGENCE_037.md",
         "scripts/experiments/intelligence_037.py",
         "tests/test_intelligence_037.py"
@@ -18,7 +19,7 @@
       "pc": "desktop",
       "state": "working",
       "title": "Test cross-strategy intelligence and adaptive sizing",
-      "updated": "2026-12-31T14:23:21+00:00"
+      "updated": "2026-12-31T14:24:14+00:00"
     },
     "3": {
       "base": "996245d9b44023ccfbfaa6ca226f83872567242f",
