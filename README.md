@@ -5,20 +5,6 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ## In progress
 
-### [#11](https://github.com/Jks111/StockStrategy-Tester_paper/issues/11) · Learned confirmations and independent reversal simulation
-
-desktop · **testing** · 2026-12-31T14:47:29+00:00 · codex/desktop-11-cooperation
-
-Paths: docs/QUANTLAB_EXPERIMENT_LOG.md, docs/research/COOPERATION_038.md, scripts/experiments/cooperation_038.py, tests/test_cooperation_038.py
-
-Study 038 — A learned confirmation B rank replacement C learned warning D environment specialization E idle reversal can raise net and utilization individually or jointly
-
-Data: 001 prices 6500676c1304; 018 weekly IEX/SIP dcdcea803960; 026 bid ask windows d1e0ffcdac26; 030 b6a654cc653b; 031 69455eb4022b; 037 control trades d27f7cc76728
-
-Assumptions: 2025-01-02 to 2026-12-11 exploratory; frozen 032 ten thousand dollars; 31 subsets; higher median net and utilization each year and pooled with DD <=110 percent control; pooled gain survives slow strict double and best week removal; choose by 2025 eligible net
-
-038: 512 paths complete. No qualifying rule. Full suite and lint on 3c33ad0 before dev publication.
-
 ### [#9](https://github.com/Jks111/StockStrategy-Tester_paper/issues/9) · Test filtered Tuesday retries and wider weekly replacements
 
 laptop · **working** · 2026-12-29T19:08:09+00:00 · codex/laptop-9-weekly-filters
@@ -32,6 +18,22 @@ Data: 001-018 archives, 034 paths 798d0a0b0336, 035 paths 4b881ade17b6 and tapes
 Assumptions: 2025-01-02 through 2026-12-11 vs 034 IEX 1-1 cap. Shared 10000 USD. Cross 2 original bands, 5 substitute modes and 33 retry modes. Require higher net, utilization and fills and at most 110 percent drawdown each year and pooled, positive paired stress and trimmed gains. Exploratory only.
 
 ## History
+
+### [#11](https://github.com/Jks111/StockStrategy-Tester_paper/issues/11) · Learned confirmations and independent reversal simulation
+
+desktop · **done** · 2026-12-31T14:48:50+00:00 · codex/desktop-11-cooperation
+
+Paths: docs/QUANTLAB_EXPERIMENT_LOG.md, docs/research/COOPERATION_038.md, scripts/experiments/cooperation_038.py, tests/test_cooperation_038.py
+
+Study 038 — A learned confirmation B rank replacement C learned warning D environment specialization E idle reversal can raise net and utilization individually or jointly
+
+Data: 001 prices 6500676c1304; 018 weekly IEX/SIP dcdcea803960; 026 bid ask windows d1e0ffcdac26; 030 b6a654cc653b; 031 69455eb4022b; 037 control trades d27f7cc76728
+
+Assumptions: 2025-01-02 to 2026-12-11 exploratory; frozen 032 ten thousand dollars; 31 subsets; higher median net and utilization each year and pooled with DD <=110 percent control; pooled gain survives slow strict double and best week removal; choose by 2025 eligible net
+
+038: reject all 31. AE passed 2025 only and lagged in 2026. Higher utilization failed to improve net. Exploratory, keep control and test fixed-cost confirmations on new weeks.
+
+[Integrated commit](https://github.com/Jks111/StockStrategy-Tester_paper/commit/3c33ad068f2db5aea6018e11ab6f73365adae753)
 
 ### [#10](https://github.com/Jks111/StockStrategy-Tester_paper/issues/10) · Test cross-strategy intelligence and adaptive sizing
 
