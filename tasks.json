@@ -15,11 +15,11 @@
       ],
       "hypothesis": "Partner confirmation, regime, failed break reversal, accumulation with insider evidence and closed strategy performance may improve 032 net with controlled drawdown",
       "issue": 10,
-      "note": "Matched all 48 controls. Eight synthetic tests pass. Collecting 31 paired alternatives and uncertainty estimates.",
+      "note": "512 simulated paths, no qualifier. Verifying full tests and lint.",
       "pc": "desktop",
-      "state": "working",
+      "state": "testing",
       "title": "Test cross-strategy intelligence and adaptive sizing",
-      "updated": "2026-12-31T14:24:14+00:00"
+      "updated": "2026-12-31T14:26:17+00:00"
     },
     "3": {
       "base": "996245d9b44023ccfbfaa6ca226f83872567242f",
