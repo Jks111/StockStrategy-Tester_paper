@@ -5,6 +5,18 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ## In progress
 
+### [#12](https://github.com/Jks111/StockStrategy-Tester_paper/issues/12) · Earnings, business links and unused capital
+
+desktop · **working** · 2026-12-31T14:53:27+00:00 · codex/desktop-12-information
+
+Paths: docs/research/INFORMATION_039.md, scripts/experiments/information_039.py, scripts/experiments/information_inputs_039.py, tests/test_information_039.py
+
+Study 039 — A EPS beat divergence B linked suppliers customers and industry peers C deletion reversals D options fear E equal-budget disagreement can deploy idle cash profitably
+
+Data: 001 prices 6500676c1304; 018 dcdcea803960; 025 dated Nasdaq Git 0d6ba365743f; 026 d1e0ffcdac26; 030 b6a654cc653b; 032 reference 71e46f309175; new historical SIP SPY option volume and Cboe VIX
+
+Assumptions: 2025-01-02 through 2026-12-11 exploratory; 10000 USD shared; all 31 vs 032; higher median net and utilization by year and pooled DD <=110 percent; paired gains slow strict double and best week removal; 2025 selection
+
 ### [#9](https://github.com/Jks111/StockStrategy-Tester_paper/issues/9) · Test filtered Tuesday retries and wider weekly replacements
 
 laptop · **working** · 2026-12-29T19:08:09+00:00 · codex/laptop-9-weekly-filters
