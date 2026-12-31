@@ -5,20 +5,6 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ## In progress
 
-### [#10](https://github.com/Jks111/StockStrategy-Tester_paper/issues/10) · Test cross-strategy intelligence and adaptive sizing
-
-desktop · **testing** · 2026-12-31T14:26:17+00:00 · codex/desktop-10-strategy-intelligence
-
-Paths: docs/QUANTLAB_EXPERIMENT_LOG.md, docs/research/INTELLIGENCE_037.md, scripts/experiments/intelligence_037.py, tests/test_intelligence_037.py
-
-Study 037 — Partner confirmation, regime, failed break reversal, accumulation with insider evidence and closed strategy performance may improve 032 net with controlled drawdown
-
-Data: 032 paths 71e46f309175, 001 prices 6500676c1304, 011 signals 80c59ae1867b, 018 and 026 SIP d1e0ffcdac26 plus event and add tapes through 031
-
-Assumptions: 2025-01-02 through 2026-12-11, shared USD 10000, 032 fees and fills, 32 subsets, offsets 0 5 10 15, best eligible 2025 net then 2026. Require median net improvement and DD <=110% each year and pooled plus positive pooled paired gain in slow strict double and after best week removed. Exploratory.
-
-512 simulated paths, no qualifier. Verifying full tests and lint.
-
 ### [#9](https://github.com/Jks111/StockStrategy-Tester_paper/issues/9) · Test filtered Tuesday retries and wider weekly replacements
 
 laptop · **working** · 2026-12-29T19:08:09+00:00 · codex/laptop-9-weekly-filters
@@ -32,6 +18,22 @@ Data: 001-018 archives, 034 paths 798d0a0b0336, 035 paths 4b881ade17b6 and tapes
 Assumptions: 2025-01-02 through 2026-12-11 vs 034 IEX 1-1 cap. Shared 10000 USD. Cross 2 original bands, 5 substitute modes and 33 retry modes. Require higher net, utilization and fills and at most 110 percent drawdown each year and pooled, positive paired stress and trimmed gains. Exploratory only.
 
 ## History
+
+### [#10](https://github.com/Jks111/StockStrategy-Tester_paper/issues/10) · Test cross-strategy intelligence and adaptive sizing
+
+desktop · **done** · 2026-12-31T14:27:56+00:00 · codex/desktop-10-strategy-intelligence
+
+Paths: docs/QUANTLAB_EXPERIMENT_LOG.md, docs/research/INTELLIGENCE_037.md, scripts/experiments/intelligence_037.py, tests/test_intelligence_037.py
+
+Study 037 — Partner confirmation, regime, failed break reversal, accumulation with insider evidence and closed strategy performance may improve 032 net with controlled drawdown
+
+Data: 032 paths 71e46f309175, 001 prices 6500676c1304, 011 signals 80c59ae1867b, 018 and 026 SIP d1e0ffcdac26 plus event and add tapes through 031
+
+Assumptions: 2025-01-02 through 2026-12-11, shared USD 10000, 032 fees and fills, 32 subsets, offsets 0 5 10 15, best eligible 2025 net then 2026. Require median net improvement and DD <=110% each year and pooled plus positive pooled paired gain in slow strict double and after best week removed. Exploratory.
+
+037 simulated all subsets. AC led pooled net but failed 2025 and best-week removal. Keep control. Test fixed-budget partner and reversal tie-breakers on fresh weeks. No worker changes.
+
+[Integrated commit](https://github.com/Jks111/StockStrategy-Tester_paper/commit/034507c95cc4045b9f005ffbc6b9c49a1f2b2313)
 
 ### [#8](https://github.com/Jks111/StockStrategy-Tester_paper/issues/8) · Compare weekly retries and ranked replacements
 
