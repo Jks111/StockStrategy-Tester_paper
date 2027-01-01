@@ -7,9 +7,9 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ### [#12](https://github.com/Jks111/StockStrategy-Tester_paper/issues/12) · Earnings, business links and unused capital
 
-desktop · **working** · 2027-01-01T17:56:54+00:00 · codex/desktop-12-information
+desktop · **working** · 2027-01-01T17:57:02+00:00 · codex/desktop-12-information
 
-Paths: docs/research/INFORMATION_039.md, scripts/experiments/information_039.py, scripts/experiments/information_inputs_039.py, tests/test_information_039.py
+Paths: docs/QUANTLAB_EXPERIMENT_LOG.md, docs/research/INFORMATION_039.md, scripts/experiments/information_039.py, scripts/experiments/information_inputs_039.py, tests/test_information_039.py
 
 Study 039 — A EPS beat divergence B linked suppliers customers and industry peers C deletion reversals D options fear E equal-budget disagreement can deploy idle cash profitably
 

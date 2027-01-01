@@ -52,6 +52,7 @@
       "cycle": "039",
       "datasets": "001 prices 6500676c1304; 018 dcdcea803960; 025 dated Nasdaq Git 0d6ba365743f; 026 d1e0ffcdac26; 030 b6a654cc653b; 032 reference 71e46f309175; new historical SIP SPY option volume and Cboe VIX",
       "files": [
+        "docs/QUANTLAB_EXPERIMENT_LOG.md",
         "docs/research/INFORMATION_039.md",
         "scripts/experiments/information_039.py",
         "scripts/experiments/information_inputs_039.py",
@@ -63,7 +64,7 @@
       "pc": "desktop",
       "state": "working",
       "title": "Earnings, business links and unused capital",
-      "updated": "2027-01-01T17:56:54+00:00"
+      "updated": "2027-01-01T17:57:02+00:00"
     },
     "3": {
       "base": "996245d9b44023ccfbfaa6ca226f83872567242f",
