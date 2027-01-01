@@ -5,20 +5,6 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ## In progress
 
-### [#12](https://github.com/Jks111/StockStrategy-Tester_paper/issues/12) · Earnings, business links and unused capital
-
-desktop · **testing** · 2027-01-01T17:59:36+00:00 · codex/desktop-12-information
-
-Paths: docs/QUANTLAB_EXPERIMENT_LOG.md, docs/research/INFORMATION_039.md, scripts/experiments/information_039.py, scripts/experiments/information_inputs_039.py, tests/test_information_039.py
-
-Study 039 — A EPS beat divergence B linked suppliers customers and industry peers C deletion reversals D options fear E equal-budget disagreement can deploy idle cash profitably
-
-Data: 001 prices 6500676c1304; 018 dcdcea803960; 025 dated Nasdaq Git 0d6ba365743f; 026 d1e0ffcdac26; 030 b6a654cc653b; 032 reference 71e46f309175; new historical SIP SPY option volume and Cboe VIX
-
-Assumptions: 2025-01-02 through 2026-12-11 exploratory; 10000 USD shared; all 31 vs 032; higher median net and utilization by year and pooled DD <=110 percent; paired gains slow strict double and best week removal; 2025 selection
-
-039 verified all report rows and 128 equity curves. Nine focused tests passed. Starting full checks for dev.
-
 ### [#9](https://github.com/Jks111/StockStrategy-Tester_paper/issues/9) · Test filtered Tuesday retries and wider weekly replacements
 
 laptop · **working** · 2026-12-29T19:08:09+00:00 · codex/laptop-9-weekly-filters
@@ -32,6 +18,22 @@ Data: 001-018 archives, 034 paths 798d0a0b0336, 035 paths 4b881ade17b6 and tapes
 Assumptions: 2025-01-02 through 2026-12-11 vs 034 IEX 1-1 cap. Shared 10000 USD. Cross 2 original bands, 5 substitute modes and 33 retry modes. Require higher net, utilization and fills and at most 110 percent drawdown each year and pooled, positive paired stress and trimmed gains. Exploratory only.
 
 ## History
+
+### [#12](https://github.com/Jks111/StockStrategy-Tester_paper/issues/12) · Earnings, business links and unused capital
+
+desktop · **done** · 2027-01-01T18:01:00+00:00 · codex/desktop-12-information
+
+Paths: docs/QUANTLAB_EXPERIMENT_LOG.md, docs/research/INFORMATION_039.md, scripts/experiments/information_039.py, scripts/experiments/information_inputs_039.py, tests/test_information_039.py
+
+Study 039 — A EPS beat divergence B linked suppliers customers and industry peers C deletion reversals D options fear E equal-budget disagreement can deploy idle cash profitably
+
+Data: 001 prices 6500676c1304; 018 dcdcea803960; 025 dated Nasdaq Git 0d6ba365743f; 026 d1e0ffcdac26; 030 b6a654cc653b; 032 reference 71e46f309175; new historical SIP SPY option volume and Cboe VIX
+
+Assumptions: 2025-01-02 through 2026-12-11 exploratory; 10000 USD shared; all 31 vs 032; higher median net and utilization by year and pooled DD <=110 percent; paired gains slow strict double and best week removal; 2025 selection
+
+039: AB earned more but failed double costs. ABC passed by .50 under double costs. Reject promotion and collect fresh industry peer data. Two early EPS grids invalidated.
+
+[Integrated commit](https://github.com/Jks111/StockStrategy-Tester_paper/commit/9c2e563066293cd28deb58960fc0a08f195d6b2f)
 
 ### [#11](https://github.com/Jks111/StockStrategy-Tester_paper/issues/11) · Learned confirmations and independent reversal simulation
 
