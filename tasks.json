@@ -75,6 +75,7 @@
       "cycle": "040",
       "datasets": "001 6500676c1304; 025 dated Git 0d6ba365743f; 039 EPS 35b30a5bf35a; 032 control 71e46f309175; new SIP windows and historical stock and option bars",
       "files": [
+        "docs/QUANTLAB_EXPERIMENT_LOG.md",
         "docs/research/PROPAGATION_040.md",
         "scripts/experiments/propagation_040.py",
         "scripts/experiments/propagation_inputs_040.py",
@@ -86,7 +87,7 @@
       "pc": "desktop",
       "state": "working",
       "title": "Earnings network, breadth, timing and cross-industry transfer",
-      "updated": "2027-01-01T18:12:37+00:00"
+      "updated": "2027-01-01T18:14:27+00:00"
     },
     "3": {
       "base": "996245d9b44023ccfbfaa6ca226f83872567242f",
