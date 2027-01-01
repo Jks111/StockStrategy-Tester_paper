@@ -7,7 +7,7 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ### [#12](https://github.com/Jks111/StockStrategy-Tester_paper/issues/12) · Earnings, business links and unused capital
 
-desktop · **working** · 2026-12-31T14:58:26+00:00 · codex/desktop-12-information
+desktop · **working** · 2027-01-01T17:56:54+00:00 · codex/desktop-12-information
 
 Paths: docs/research/INFORMATION_039.md, scripts/experiments/information_039.py, scripts/experiments/information_inputs_039.py, tests/test_information_039.py
 
@@ -17,7 +17,7 @@ Data: 001 prices 6500676c1304; 018 dcdcea803960; 025 dated Nasdaq Git 0d6ba36574
 
 Assumptions: 2025-01-02 through 2026-12-11 exploratory; 10000 USD shared; all 31 vs 032; higher median net and utilization by year and pooled DD <=110 percent; paired gains slow strict double and best week removal; 2025 selection
 
-039 excludes 37 potentially late forecasts in the main replay. Retain relaxed version for sensitivity only. Testing 10am SIP entries.
+039 corrected EPS results complete. Only ABC clears by 50 cents under double costs. Preparing evidence and integration.
 
 ### [#9](https://github.com/Jks111/StockStrategy-Tester_paper/issues/9) · Test filtered Tuesday retries and wider weekly replacements
 
