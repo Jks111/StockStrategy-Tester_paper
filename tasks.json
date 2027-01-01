@@ -67,6 +67,26 @@
       "title": "Earnings, business links and unused capital",
       "updated": "2027-01-01T18:01:00+00:00"
     },
+    "13": {
+      "assumptions": "2025-01-02 through 2026-12-11 exploratory; 10000 USD; 31 subsets; strict gains median utilization and net each year and pooled DD <=110 percent control; paired gains slow strict double and drop best week; choose by 2025 eligible net",
+      "base": "9c2e563066293cd28deb58960fc0a08f195d6b2f",
+      "branch": "codex/desktop-13-propagation",
+      "clone": "5bbd8262f7d94f0288369c7aec92b1a9",
+      "cycle": "040",
+      "datasets": "001 6500676c1304; 025 dated Git 0d6ba365743f; 039 EPS 35b30a5bf35a; 032 control 71e46f309175; new SIP windows and historical stock and option bars",
+      "files": [
+        "docs/research/PROPAGATION_040.md",
+        "scripts/experiments/propagation_040.py",
+        "scripts/experiments/propagation_inputs_040.py",
+        "tests/test_propagation_040.py"
+      ],
+      "hypothesis": "A learned lead lag B multiple confirmed beats C adaptive entry timing D beneficiary option volume E cross industry shocks can improve idle capital outcomes",
+      "issue": 13,
+      "pc": "desktop",
+      "state": "working",
+      "title": "Earnings network, breadth, timing and cross-industry transfer",
+      "updated": "2027-01-01T18:03:51+00:00"
+    },
     "3": {
       "base": "996245d9b44023ccfbfaa6ca226f83872567242f",
       "branch": "codex/desktop-3-coordination",

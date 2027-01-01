@@ -5,6 +5,18 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ## In progress
 
+### [#13](https://github.com/Jks111/StockStrategy-Tester_paper/issues/13) · Earnings network, breadth, timing and cross-industry transfer
+
+desktop · **working** · 2027-01-01T18:03:51+00:00 · codex/desktop-13-propagation
+
+Paths: docs/research/PROPAGATION_040.md, scripts/experiments/propagation_040.py, scripts/experiments/propagation_inputs_040.py, tests/test_propagation_040.py
+
+Study 040 — A learned lead lag B multiple confirmed beats C adaptive entry timing D beneficiary option volume E cross industry shocks can improve idle capital outcomes
+
+Data: 001 6500676c1304; 025 dated Git 0d6ba365743f; 039 EPS 35b30a5bf35a; 032 control 71e46f309175; new SIP windows and historical stock and option bars
+
+Assumptions: 2025-01-02 through 2026-12-11 exploratory; 10000 USD; 31 subsets; strict gains median utilization and net each year and pooled DD <=110 percent control; paired gains slow strict double and drop best week; choose by 2025 eligible net
+
 ### [#9](https://github.com/Jks111/StockStrategy-Tester_paper/issues/9) · Test filtered Tuesday retries and wider weekly replacements
 
 laptop · **working** · 2026-12-29T19:08:09+00:00 · codex/laptop-9-weekly-filters
