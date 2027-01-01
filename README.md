@@ -5,20 +5,6 @@ Times are UTC. Stale tasks remain reserved until explicitly resolved.
 
 ## In progress
 
-### [#13](https://github.com/Jks111/StockStrategy-Tester_paper/issues/13) · Earnings network, breadth, timing and cross-industry transfer
-
-desktop · **testing** · 2027-01-01T18:16:42+00:00 · codex/desktop-13-propagation
-
-Paths: docs/QUANTLAB_EXPERIMENT_LOG.md, docs/research/PROPAGATION_040.md, scripts/experiments/propagation_040.py, scripts/experiments/propagation_inputs_040.py, tests/test_propagation_040.py
-
-Study 040 — A learned lead lag B multiple confirmed beats C adaptive entry timing D beneficiary option volume E cross industry shocks can improve idle capital outcomes
-
-Data: 001 6500676c1304; 025 dated Git 0d6ba365743f; 039 EPS 35b30a5bf35a; 032 control 71e46f309175; new SIP windows and historical stock and option bars
-
-Assumptions: 2025-01-02 through 2026-12-11 exploratory; 10000 USD; 31 subsets; strict gains median utilization and net each year and pooled DD <=110 percent control; paired gains slow strict double and drop best week; choose by 2025 eligible net
-
-040 528 simulations complete. 7 focused tests passed. Starting full suite and lint.
-
 ### [#9](https://github.com/Jks111/StockStrategy-Tester_paper/issues/9) · Test filtered Tuesday retries and wider weekly replacements
 
 laptop · **working** · 2026-12-29T19:08:09+00:00 · codex/laptop-9-weekly-filters
@@ -32,6 +18,22 @@ Data: 001-018 archives, 034 paths 798d0a0b0336, 035 paths 4b881ade17b6 and tapes
 Assumptions: 2025-01-02 through 2026-12-11 vs 034 IEX 1-1 cap. Shared 10000 USD. Cross 2 original bands, 5 substitute modes and 33 retry modes. Require higher net, utilization and fills and at most 110 percent drawdown each year and pooled, positive paired stress and trimmed gains. Exploratory only.
 
 ## History
+
+### [#13](https://github.com/Jks111/StockStrategy-Tester_paper/issues/13) · Earnings network, breadth, timing and cross-industry transfer
+
+desktop · **done** · 2027-01-01T18:17:59+00:00 · codex/desktop-13-propagation
+
+Paths: docs/QUANTLAB_EXPERIMENT_LOG.md, docs/research/PROPAGATION_040.md, scripts/experiments/propagation_040.py, scripts/experiments/propagation_inputs_040.py, tests/test_propagation_040.py
+
+Study 040 — A learned lead lag B multiple confirmed beats C adaptive entry timing D beneficiary option volume E cross industry shocks can improve idle capital outcomes
+
+Data: 001 6500676c1304; 025 dated Git 0d6ba365743f; 039 EPS 35b30a5bf35a; 032 control 71e46f309175; new SIP windows and historical stock and option bars
+
+Assumptions: 2025-01-02 through 2026-12-11 exploratory; 10000 USD; 31 subsets; strict gains median utilization and net each year and pooled DD <=110 percent control; paired gains slow strict double and drop best week; choose by 2025 eligible net
+
+040 no new subset passed. Simple peer led by USD 70.46 over 032 with higher utilization and an interval spanning losses. Keep control and gather prospective peer evidence.
+
+[Integrated commit](https://github.com/Jks111/StockStrategy-Tester_paper/commit/eab5fe7ca7b6e9d49ff821b43cf0754f6f4b9572)
 
 ### [#12](https://github.com/Jks111/StockStrategy-Tester_paper/issues/12) · Earnings, business links and unused capital
 
